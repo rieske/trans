@@ -5,7 +5,6 @@
 #include <memory>
 #include <ostream>
 #include <string>
-#include <vector>
 
 #include "Amd64Registers.h"
 #include "Instruction.h"
@@ -20,8 +19,7 @@ public:
             std::unique_ptr<Amd64Registers> registers);
 
     void generateAssemblyCode(IntermediateRepresentation& ir,
-            const std::map<std::string, std::string>& constants,
-            const std::vector<GlobalVariable>& globalVariables, int optLevel = 1);
+            const std::map<std::string, std::string>& constants, int optLevel = 1);
 
 private:
     std::ostream* out_;

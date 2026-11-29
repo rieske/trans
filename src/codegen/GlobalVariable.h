@@ -17,7 +17,7 @@ enum class ObjectEmission {
     Reference
 };
 
-// .data object. Home lives in globalHomes; toValue() is resolve-only (not register-cached).
+// .data object.
 struct GlobalVariable {
     std::string name;
     int sizeInBytes;

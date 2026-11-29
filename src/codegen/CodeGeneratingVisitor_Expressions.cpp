@@ -341,13 +341,7 @@ void CodeGeneratingVisitor::visit(ast::TypeCast& expression) {
     }
     auto* source = expression.operandSymbol(store_);
     auto* dest = expression.getResultSymbol(store_);
-    // Only true array objects need AddressOf. Multi-dim rows already hold a decayed pointer
-    // in the result symbol while expression type may still be array.
-    if (source->getType().isArray()) {
-        emit(ir::addressOf(id(*source), id(*dest)));
-    } else {
-        emitConvert(id(*source), id(*dest), source->getType(), dest->getType());
-    }
+    emitConvert(convertedResult(*expression.getOperandExpression()), id(*dest), source->getType(), dest->getType());
 }
 
 void CodeGeneratingVisitor::visit(ast::ArithmeticExpression& expression) {

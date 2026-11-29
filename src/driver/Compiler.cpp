@@ -14,7 +14,6 @@
 #include "codegen/Amd64Registers.h"
 #include "codegen/AssemblyGenerator.h"
 #include "codegen/InstructionSet.h"
-#include "codegen/GlobalVariable.h"
 
 #include "codegen/IrGenerator.h"
 #include "scanner/LexFileScannerReader.h"
@@ -23,9 +22,6 @@
 #include "semantic_analyzer/SemanticAnalyzer.h"
 #include "translation_unit/Context.h"
 #include "util/Diagnostic.h"
-#include "symbols/ValueEntry.h"
-#include "types/SysVClassify.h"
-#include "codegen/ValueKind.h"
 #include "util/Logger.h"
 #include "util/LogManager.h"
 #include "util/Process.h"
@@ -35,28 +31,6 @@ static Logger& out = LogManager::getOutputLogger();
 static Logger& err = LogManager::getErrorLogger();
 
 namespace {
-
-codegen::ObjectEmission emissionFor(const symbols::ValueEntry& symbol) {
-    if (symbol.isExtern()) {
-        return codegen::ObjectEmission::Reference;
-    }
-    if (symbol.isStatic()) {
-        return codegen::ObjectEmission::DefineInternal;
-    }
-    return codegen::ObjectEmission::DefineExternal;
-}
-
-codegen::GlobalVariable toGlobalVariable(const symbols::ValueEntry& symbol) {
-    codegen::GlobalVariable gv;
-    gv.name = symbol.getName();
-    gv.sizeInBytes = symbol.getType().getSize();
-    gv.alignBytes = symbol.getType().getAlignment();
-    gv.valueType = codegen::valueKindFromCType(symbol.getType());
-    gv.classification = type::sysv::classify(symbol.getType());
-    gv.initValues = symbol.staticInit();
-    gv.emission = emissionFor(symbol);
-    return gv;
-}
 
 // Owns a mkstemps path from construction until destruction. Movable; no keep flag.
 class ScopedTempFile {
@@ -334,12 +308,8 @@ std::optional<std::string> Compiler::compile(std::string sourceFileName) const {
         return std::nullopt;
     }
 
-    std::vector<codegen::GlobalVariable> globalVariables;
-    for (const auto& symbol : semanticAnalyzer.getDataHomes()) {
-        globalVariables.push_back(toGlobalVariable(symbol));
-    }
-
-    codegen::IntermediateRepresentation ir = codegen::generateIr(*tree, configuration.optLevel());
+    codegen::IntermediateRepresentation ir =
+            codegen::generateIr(*tree, configuration.optLevel(), semanticAnalyzer.getDataHomes());
     if (configuration.dumpsIr()) {
         out << ir;
     }
@@ -360,8 +330,7 @@ std::optional<std::string> Compiler::compile(std::string sourceFileName) const {
         }
         std::unique_ptr<codegen::AssemblyGenerator> assemblyGenerator =
                 makeAssemblyGenerator(configuration, &assemblyFile);
-        assemblyGenerator->generateAssemblyCode(ir, semanticAnalyzer.getConstants(), globalVariables,
-                configuration.optLevel());
+        assemblyGenerator->generateAssemblyCode(ir, semanticAnalyzer.getConstants(), configuration.optLevel());
     }
 
     if (configuration.isAssemblyOnly()) {

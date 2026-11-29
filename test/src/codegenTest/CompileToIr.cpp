@@ -93,7 +93,7 @@ std::string compileToIr(const std::string& source, int optLevel) {
         throw std::runtime_error { "compileToIr: semantic errors\n" + ignored.str() };
     }
 
-    codegen::IntermediateRepresentation ir = codegen::generateIr(*tree, optLevel);
+    codegen::IntermediateRepresentation ir = codegen::generateIr(*tree, optLevel, analyzer.getDataHomes());
     for (const auto& procedure : ir.procedures) {
         for (const auto& instruction : procedure.body) {
             codegen::validateInstruction(instruction);
