@@ -430,5 +430,48 @@ TEST(Compiler, postfixThroughAStatementExpressionYieldsTheOldValue) {
     program.runAndExpect("5 6");
 }
 
+TEST(Compiler, prefixYieldsTheNewValueBeforeALaterCall) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        int x;
+        int *gp;
+        int reset(void) { x = 1; *gp = 1; return 0; }
+        int h(int a, int c) { return a + c; }
+        int main(void) {
+            int y = 1;
+            gp = &y;
+            x = 1;
+            int r1 = (++x) + reset();
+            int r2 = (--x) + reset();
+            int r3 = h(++x, reset());
+            int r4 = (++y) + reset();
+            int r5 = (--*gp) + reset();
+            printf("%d %d %d %d %d", r1, r2, r3, r4, r5);
+            return 0;
+        }
+    )prg"};
+    program.compile();
+    program.runAndExpect("2 0 2 2 0");
+}
+
+TEST(Compiler, boolBitFieldIncrementNormalizes) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        struct B { _Bool g : 1; } s;
+        int main(void) {
+            s.g = 1;
+            s.g++;
+            int a = s.g;
+            s.g = 1;
+            ++s.g;
+            int b = s.g;
+            s.g = 1;
+            int c = ++s.g;
+            printf("%d %d %d", a, b, c);
+            return 0;
+        }
+    )prg"};
+    program.compile();
+    program.runAndExpect("1 1 1");
+}
+
 }
 

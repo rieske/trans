@@ -17,7 +17,10 @@ class ProgramGenerator {
         variableCount = between(5, 14);
         expressionDepthLimit = between(2, 3);
         const std::string pbTarget = between(0, 1) ? "&ub" : "&gul";
+        const std::string zType = choose({ "unsigned", "unsigned long", "unsigned char", "unsigned short" });
         // The helpers are called through volatile pointers so the inliner cannot see their bodies.
+        // gz and z are written only next to a restore() call and never read, so results do not
+        // depend on whether the call or the write comes first.
         std::string out = R"(int printf(const char *, ...);
 unsigned long opqBody(unsigned long x) { return x * 3 + 1; }
 void touchBody(unsigned *p, unsigned long *q) { *p = *p * 5 + 3; *q = *q * 7 + 1; }
@@ -27,6 +30,10 @@ unsigned g[16] = { 3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5, 8, 9, 7, 9, 3 };
 unsigned long gl[16] = { 2, 7, 1, 8, 2, 8, 1, 8, 2, 8, 4, 5, 9, 0, 4, 5 };
 unsigned gu;
 unsigned long gul;
+unsigned gz;
+)" + zType + R"( *pz;
+unsigned long restoreBody(void) { gz = 7; *pz = 9; return 0; }
+unsigned long (*volatile restore)(void) = restoreBody;
 int main(void) {
 )";
         for (int i = 0; i < variableCount; ++i) {
@@ -37,6 +44,7 @@ int main(void) {
         out += "  unsigned ua = (unsigned)opq(11);\n  unsigned long ub = opq(13);\n";
         out += "  unsigned *pa = &ua;\n  unsigned long *pb = " + pbTarget + ";\n";
         out += "  unsigned la[4] = { 0, 0, 0, 0 };\n  unsigned long lb[4] = { 0, 0, 0, 0 };\n";
+        out += "  " + zType + " z = 9;\n  pz = &z;\n";
         const int statementCount = between(10, 30);
         for (int i = 0; i < statementCount; ++i) {
             out += statement(0);
@@ -115,6 +123,21 @@ int main(void) {
         }
     }
 
+    std::string restoredWrite() {
+        const std::string target = choose({ "gz", "z", "*pz" });
+        switch (between(0, 2)) {
+        case 0: {
+            const std::string op = choose({ "=", "+=", "-=", "*=", "&=", "|=", "^=" });
+            const std::string value = expression(1);
+            return "(" + target + " " + op + " " + value + ")";
+        }
+        case 1:
+            return "(" + choose({ "++", "--" }) + target + ")";
+        default:
+            return "((" + target + ")" + choose({ "++", "--" }) + ")";
+        }
+    }
+
     std::string block(int depth, int maxStatements) {
         const int count = between(1, maxStatements);
         std::string body;
@@ -126,7 +149,7 @@ int main(void) {
 
     std::string statement(int depth) {
         const std::string indent(static_cast<std::size_t>(2 * depth + 2), ' ');
-        const int kind = between(0, 9);
+        const int kind = between(0, 10);
         if (kind <= 4) {
             const std::string target = lvalue();
             const std::string op = choose({ "=", "+=", "^=", "|=" });
@@ -149,6 +172,14 @@ int main(void) {
             const std::string condition = expression(0);
             const std::string body = block(depth, 3);
             return indent + "if ((" + condition + ") & 1) {\n" + body + indent + "}\n";
+        }
+        if (kind == 10) {
+            const std::string target = lvalue();
+            const std::string op = choose({ "=", "+=", "^=", "|=" });
+            const std::string write = restoredWrite();
+            const std::string sum = between(0, 1) ? write + " + restore()" : "restore() + " + write;
+            const std::string rest = expression(1);
+            return indent + "restore();\n" + indent + target + " " + op + " " + sum + " + " + rest + ";\n";
         }
         return indent + "ua = " + expression(0) + ";\n";
     }

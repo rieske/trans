@@ -127,7 +127,7 @@ private:
     void emitBitFieldExtract(int container, int dest, const type::BitField& bits);
     void emitBitFieldInsert(int addr, int value,
             const type::BitField& bits, const type::Type& unit);
-    void emitLvalueStore(ast::Expression& lhs, int value);
+    void emitStore(ast::Expression& target, int value);
 
     symbols::AnnotationStore& store_;
     const ast::VlaExpressionTable* vlas_ { nullptr };

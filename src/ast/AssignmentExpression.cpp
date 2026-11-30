@@ -25,9 +25,5 @@ std::optional<type::Type> AssignmentExpression::typeAtParseTime(const ParseEnvir
     return type::afterLvalueConversion(*left);
 }
 
-symbols::ValueEntry* AssignmentExpression::leftOperandLvalueSymbol(symbols::AnnotationStore& store) const {
-    return leftOperand->getLvalueSymbol(store);
-}
-
 } // namespace ast
 

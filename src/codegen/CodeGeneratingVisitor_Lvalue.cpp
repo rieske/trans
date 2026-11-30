@@ -6,13 +6,14 @@
 
 namespace codegen {
 
-void CodeGeneratingVisitor::emitLvalueStore(ast::Expression& lhs, int value) {
-    auto* lvalue = lhs.getLvalueSymbol(store_);
+void CodeGeneratingVisitor::emitStore(ast::Expression& target, int value) {
+    auto* lvalue = target.getLvalueSymbol(store_);
     if (!lvalue) {
+        emitAssignUnlessSame(value, id(*target.getResultSymbol(store_)));
         return;
     }
-    if (const auto* bits = symbols::bitFieldOf(store_.addressPlan(&lhs))) {
-        const type::Type unit = lhs.expressionType();
+    if (const auto* bits = symbols::bitFieldOf(store_.addressPlan(&target))) {
+        const type::Type unit = target.expressionType();
         emitBitFieldInsert(id(*lvalue), value, *bits, unit);
         // Assignment yields the stored field after promotion, not the untruncated RHS.
         const int container = addScratchValue(unit);

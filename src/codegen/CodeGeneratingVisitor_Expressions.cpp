@@ -197,28 +197,19 @@ void CodeGeneratingVisitor::emitIncDec(int name, const type::Type& valueType, bo
 void CodeGeneratingVisitor::visit(ast::PostfixExpression& expression) {
     expression.visitOperand(*this);
 
-    const symbols::ValueEntry* operand = expression.operandSymbol(store_);
-    const int operandName = id(*operand);
+    const int operandName = id(*expression.operandSymbol(store_));
     emit(ir::assign(operandName, id(*expression.getResultSymbol(store_))));
-
-    emitIncDec(operandName, operand->getType(), expression.op() == type::IncDec::Inc);
-
-    // Dereference (and similar) lvalues: value lives in a temp; store new value through the pointer.
-    if (expression.operandLvalueSymbol(store_)) {
-        emitLvalueStore(*expression.getOperandExpression(), operandName);
-    }
+    emitIncDec(operandName, expression.operandType(), expression.op() == type::IncDec::Inc);
+    emitStore(*expression.getOperandExpression(), operandName);
 }
 
 void CodeGeneratingVisitor::visit(ast::PrefixExpression& expression) {
     expression.visitOperand(*this);
 
-    const int resultSymbolName = id(*expression.getResultSymbol(store_));
-    emitIncDec(resultSymbolName, expression.getResultSymbol(store_)->getType(),
-            expression.op() == type::IncDec::Inc);
-
-    if (expression.operandLvalueSymbol(store_)) {
-        emitLvalueStore(*expression.getOperandExpression(), resultSymbolName);
-    }
+    const int resultName = id(*expression.getResultSymbol(store_));
+    emit(ir::assign(id(*expression.operandSymbol(store_)), resultName));
+    emitIncDec(resultName, expression.operandType(), expression.op() == type::IncDec::Inc);
+    emitStore(*expression.getOperandExpression(), resultName);
 }
 
 void CodeGeneratingVisitor::visit(ast::UnaryExpression& expression) {
@@ -559,10 +550,8 @@ void CodeGeneratingVisitor::visit(ast::AssignmentExpression& expression) {
     const int resultName = id(*expression.getResultSymbol(store_));
     const int rightName = convertedResult(*expression.getRightOperand());
     if (op == type::AssignOp::Assign) {
-        emit(ir::assign(rightName, resultName));
-        if (expression.leftOperandLvalueSymbol(store_)) {
-            emitLvalueStore(*expression.getLeftOperand(), resultName);
-        }
+        emitAssignUnlessSame(rightName, resultName);
+        emitStore(*expression.getLeftOperand(), resultName);
         return;
     }
 
@@ -570,43 +559,42 @@ void CodeGeneratingVisitor::visit(ast::AssignmentExpression& expression) {
     const type::Type rightType = expression.rightOperandSymbol(store_)->getType();
     const type::Type opType = type::compoundAssignOperationType(op, leftType, rightType);
     const int operand = convertedResult(*expression.getLeftOperand());
+    const int computed = addScratchValue(opType);
     switch (op) {
     case type::AssignOp::AddAssign:
     case type::AssignOp::SubAssign:
         emitAdditive(op == type::AssignOp::AddAssign ? type::ArithmeticOp::Add : type::ArithmeticOp::Sub,
-                opType, rightType, operand, rightName, operand);
+                opType, rightType, operand, rightName, computed);
         break;
     case type::AssignOp::MulAssign:
-        emitMulDiv(type::ArithmeticOp::Mul, operand, rightName, operand, opType);
+        emitMulDiv(type::ArithmeticOp::Mul, operand, rightName, computed, opType);
         break;
     case type::AssignOp::DivAssign:
-        emitMulDiv(type::ArithmeticOp::Div, operand, rightName, operand, opType);
+        emitMulDiv(type::ArithmeticOp::Div, operand, rightName, computed, opType);
         break;
     case type::AssignOp::ModAssign:
-        emitMulDiv(type::ArithmeticOp::Mod, operand, rightName, operand, opType);
+        emitMulDiv(type::ArithmeticOp::Mod, operand, rightName, computed, opType);
         break;
     case type::AssignOp::AndAssign:
-        emit(ir::andOp(operand, rightName, operand));
+        emit(ir::andOp(operand, rightName, computed));
         break;
     case type::AssignOp::XorAssign:
-        emit(ir::xorOp(operand, rightName, operand));
+        emit(ir::xorOp(operand, rightName, computed));
         break;
     case type::AssignOp::OrAssign:
-        emit(ir::orOp(operand, rightName, operand));
+        emit(ir::orOp(operand, rightName, computed));
         break;
     case type::AssignOp::ShlAssign:
-        emit(ir::shl(operand, rightName, operand));
+        emit(ir::shl(operand, rightName, computed));
         break;
     case type::AssignOp::ShrAssign:
-        emit(ir::shr(operand, rightName, operand, type::valueIsSigned(opType)));
+        emit(ir::shr(operand, rightName, computed, type::valueIsSigned(opType)));
         break;
     case type::AssignOp::Assign:
         internalError("plain assignment reached the compound path");
     }
-    emitConvert(operand, resultName, opType, expression.leftOperandType());
-    if (expression.leftOperandLvalueSymbol(store_)) {
-        emitLvalueStore(*expression.getLeftOperand(), resultName);
-    }
+    emitConvert(computed, resultName, opType, expression.leftOperandType());
+    emitStore(*expression.getLeftOperand(), resultName);
 }
 
 void CodeGeneratingVisitor::visit(ast::ExpressionList& expression) {
