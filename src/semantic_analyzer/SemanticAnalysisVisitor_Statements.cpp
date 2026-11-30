@@ -135,12 +135,7 @@ void SemanticAnalysisVisitor::visit(ast::ReturnStatement& statement) {
         return;
     }
     const type::Type returnType = symbolTable.currentFunctionEntry().returnType();
-    decayArrayToPointer(*retExpr, returnType, symbolTable, annotations());
-    type::Type retVal = assignSourceType(*retExpr, returnType, annotations());
-    rejectFunctionValue(retVal, retExpr->getContext());
-    checkAssign(returnType, retVal, retExpr->getContext(), retExpr);
-    // Float<->int needs SSE convert before placing the return value in rax/xmm0.
-    maybeSetConversion(retExpr, returnType, symbolTable, annotations());
+    convertAsIfByAssignment(*retExpr, returnType, retExpr->getContext());
 }
 
 void SemanticAnalysisVisitor::visit(ast::ExpressionStatement& statement) {

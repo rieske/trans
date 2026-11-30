@@ -199,16 +199,7 @@ void SemanticAnalysisVisitor::visit(ast::FunctionCall& functionCall) {
         if (!arguments.at(i)->hasAnalyzedValue(annotations())) {
             return;
         }
-        type::Type actual = arguments.at(i)->valueType(annotations());
-        if (actual.isArray()) {
-            actual = actual.decayArray();
-        }
-        checkAssign(declaredArguments.at(i), actual, functionCall.getContext(), arguments.at(i).get());
-        decayArrayToPointer(*arguments.at(i), declaredArguments.at(i), symbolTable, annotations());
-        if (!arguments.at(i)->holdsAggregateAddress()) {
-            maybeSetConversion(arguments.at(i).get(), declaredArguments.at(i),
-                    symbolTable, annotations());
-        }
+        convertAsIfByAssignment(*arguments.at(i), declaredArguments.at(i), functionCall.getContext());
     }
     for (std::size_t i = declaredArguments.size(); i < arguments.size(); ++i) {
         if (!arguments.at(i)->hasResultSymbol(annotations())) {

@@ -272,13 +272,9 @@ void SemanticAnalysisVisitor::lowerLocalScalarBraceList(ast::InitializerListExpr
     if (!value || !value->hasResultSymbol(annotations())) {
         return;
     }
-    decayArrayToPointer(*value, objectType, symbolTable, annotations());
-    type::Type src = assignSourceType(*value, objectType, annotations());
-    if (!value->holdsAggregateAddress() || objectType.isPointer()) {
-        checkAssign(objectType, src, context, value);
-    }
-    list.setTypeAndResult(annotations(), *value->getResultSymbol(annotations()));
-    maybeSetConversion(&list, objectType, symbolTable, annotations());
+    convertAsIfByAssignment(*value, objectType, context);
+    const auto* converted = annotations().conversion(value);
+    list.setTypeAndResult(annotations(), converted ? *converted : *value->getResultSymbol(annotations()));
 }
 
 void SemanticAnalysisVisitor::lowerStaticAggregateInit(const std::string& name,
@@ -339,12 +335,7 @@ void SemanticAnalysisVisitor::lowerLocalInitializer(ast::InitializedDeclarator& 
 
     ast::Expression* initExpr = declarator.getInitializer();
     if (initExpr && initExpr->hasResultSymbol(annotations())) {
-        decayArrayToPointer(*initExpr, objectType, symbolTable, annotations());
-        type::Type src = assignSourceType(*initExpr, objectType, annotations());
-        if (!initExpr->holdsAggregateAddress() || objectType.isPointer()) {
-            checkAssign(objectType, src, declarator.getContext(), initExpr);
-        }
-        maybeSetConversion(initExpr, objectType, symbolTable, annotations());
+        convertAsIfByAssignment(*initExpr, objectType, declarator.getContext());
     }
 }
 

@@ -470,6 +470,15 @@ bool SemanticAnalysisVisitor::checkAssign(const type::Type& dest, const type::Ty
     return false;
 }
 
+bool SemanticAnalysisVisitor::convertAsIfByAssignment(ast::Expression& value, const type::Type& dest,
+        const translation_unit::Context& context) {
+    if (type::isProductScalar(dest)) {
+        decayArrayValue(value, symbolTable, annotations());
+    }
+    maybeSetConversion(&value, dest, symbolTable, annotations());
+    return checkAssign(dest, assignSourceType(value, dest, annotations()), context, &value);
+}
+
 void SemanticAnalysisVisitor::declareEnumerators(const ast::TypeSpecifier& specifier) {
     for (const auto& enumerator : specifier.enumerators()) {
         symbolTable.insertEnumerator(enumerator.name, enumerator.value);

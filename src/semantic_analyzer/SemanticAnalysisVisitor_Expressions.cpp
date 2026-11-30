@@ -280,10 +280,9 @@ void SemanticAnalysisVisitor::visit(ast::UnaryExpression& expression) {
         break;
     }
     case type::UnaryOp::Deref: {
+        decayArrayValue(*expression.getOperandExpression(), symbolTable, annotations());
         const type::Type valueType = expression.operandSymbol(annotations())->getType();
         rejectFunctionValue(valueType, expression.getContext());
-        type::Type operandType = expression.operandType();
-        // Value already a pointer (e.g. multi-dim a[i] decayed row, or int(*)[N]).
         if (valueType.isPointer()) {
             type::Type pointee = valueType.dereference();
             if (pointee.isFunction()) {
@@ -306,23 +305,8 @@ void SemanticAnalysisVisitor::visit(ast::UnaryExpression& expression) {
             }
             break;
         }
-        // Array object in memory: *a ≡ a[0].
-        if (operandType.isArray()) {
-            type::Type elem = operandType.getElementType();
-            if (elem.isArray()) {
-                // *a for multi-dim: yield decayed address of first row; keep array expr type.
-                const auto& addr = symbolTable.createTemporarySymbol(type::pointer(elem.getElementType()));
-                expression.setLvalueSymbol(annotations(), addr);
-                expression.setAggregateAddressResult(annotations(), addr, elem);
-            } else {
-                const auto& addr = symbolTable.createTemporarySymbol(type::pointer(elem));
-                expression.setLvalueSymbol(annotations(), addr);
-                expression.setTypeAndResult(annotations(), symbolTable.createTemporarySymbol(elem));
-                expression.setType(elem);
-            }
-            break;
-        }
-        semanticError("invalid type argument of ‘unary *’ :" + operandType.to_string(), expression.getContext());
+        semanticError("invalid type argument of ‘unary *’ :" + expression.operandType().to_string(),
+                expression.getContext());
         break;
     }
     case type::UnaryOp::Plus:
@@ -697,9 +681,7 @@ void SemanticAnalysisVisitor::visit(ast::AssignmentExpression& expression) {
         }
         const type::AssignOp op = expression.op();
         if (op == type::AssignOp::Assign) {
-            checkAssign(left, srcType, expression.getContext(), right);
-            decayArrayValue(*right, symbolTable, annotations());
-            maybeSetConversion(right, left, symbolTable, annotations());
+            convertAsIfByAssignment(*right, left, expression.getContext());
         } else {
             const type::Type leftValue = expression.leftOperandSymbol(annotations())->getType();
             const type::Type rightValue = right->valueType(annotations());

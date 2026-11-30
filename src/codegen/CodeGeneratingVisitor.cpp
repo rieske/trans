@@ -156,7 +156,7 @@ void CodeGeneratingVisitor::emitIntegerMulDiv(type::ArithmeticOp op, int left,
 symbols::ValueEntry* CodeGeneratingVisitor::objectHome(ast::Expression& expression) const {
     auto* result = expression.getResultSymbol(store_);
     auto* lv = expression.getLvalueSymbol(store_);
-    // Call-arg array decay: Lvalue holds the array object, Result is the pointer temp.
+    // Array decay: Lvalue holds the array object, Result is the pointer temp.
     if (lv && result && lv->getType().isArray() && result->getType().isPointer()) {
         return lv;
     }
@@ -168,7 +168,6 @@ int CodeGeneratingVisitor::convertedResult(ast::Expression& expression) {
     auto* object = objectHome(expression);
     if (object && result && object != result) {
         emitArrayObjectAddress(*object, id(*result));
-        return id(*result);
     }
     if (auto* convert = store_.conversion(&expression)) {
         emitConvert(id(*result), id(*convert), result->getType(), convert->getType());

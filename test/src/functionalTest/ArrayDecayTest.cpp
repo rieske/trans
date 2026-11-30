@@ -146,6 +146,111 @@ TEST(Compiler, castArrayToIntegerConvertsItsAddress) {
     program.runAndExpect("1 1 1 1 1 1");
 }
 
+TEST(Compiler, arrayInitializesBoolAsNonNull) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        struct S { char a[8]; } s;
+        char g[64];
+        int main() {
+            int n = 4;
+            char a[64];
+            char a16[16];
+            int v[n];
+            _Bool b1 = a, b2 = g, b3 = a16, b4 = v, b5 = s.a, b6 = "x", b7 = { a };
+            printf("%d %d %d %d %d %d %d", b1, b2, b3, b4, b5, b6, b7);
+            return 0;
+        }
+    )prg"};
+    program.compile();
+    program.runAndExpect("1 1 1 1 1 1 1");
+}
+
+TEST(Compiler, arrayInitializesBoolMember) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        struct T { _Bool b; char *p; int x; };
+        struct U { int pad; _Bool b; };
+        int main() {
+            char a[64];
+            struct T t = { a, a, 7 };
+            struct U u = { 3, a };
+            printf("%d %d %d %d %d", t.b, t.p == a, t.x, u.pad, u.b);
+            return 0;
+        }
+    )prg"};
+    program.compile();
+    program.runAndExpect("1 1 7 3 1");
+}
+
+TEST(Compiler, arrayAssignsToBoolAsNonNull) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        struct S { char a[8]; } s;
+        char g[64];
+        int main() {
+            int n = 4;
+            char a[64];
+            char a16[16];
+            int v[n];
+            _Bool b1, b2, b3, b4, b5, b6;
+            b1 = a, b2 = g, b3 = a16, b4 = v, b5 = s.a, b6 = "x";
+            printf("%d %d %d %d %d %d", b1, b2, b3, b4, b5, b6);
+            return 0;
+        }
+    )prg"};
+    program.compile();
+    program.runAndExpect("1 1 1 1 1 1");
+}
+
+TEST(Compiler, arrayReturnsAsBool) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        char g[64];
+        _Bool global(void) { return g; }
+        _Bool local(void) { char a[64]; a[0] = 1; return a; }
+        _Bool literal(void) { return "x"; }
+        _Bool small(void) { char a[16]; a[0] = 1; return a; }
+        int main() {
+            printf("%d %d %d %d", global(), local(), literal(), small());
+            return 0;
+        }
+    )prg"};
+    program.compile();
+    program.runAndExpect("1 1 1 1");
+}
+
+TEST(Compiler, arrayPassesAsBoolArgument) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        char g[64];
+        int f(_Bool b, int x) { return b * 10 + x; }
+        int main() {
+            char a[64];
+            char a16[16];
+            printf("%d %d %d %d", f(a, 1), f(g, 2), f("x", 3), f(a16, 4));
+            return 0;
+        }
+    )prg"};
+    program.compile();
+    program.runAndExpect("11 12 13 14");
+}
+
+TEST(Compiler, dereferenceArrayReadsFirstElement) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        struct S { int a[3]; } s = { { 7, 8, 9 } };
+        int g[3] = { 4, 5, 6 };
+        int gm[2][3] = { { 1, 2, 3 }, { 4, 5, 6 } };
+        int main() {
+            int n = 3;
+            int a[3] = { 1, 2, 3 };
+            int v[n];
+            int m[2][3] = { { 1, 2, 3 }, { 4, 5, 6 } };
+            struct S *ps = &s;
+            v[0] = 11;
+            *a = 9;
+            printf("%d %d %d %d %d %d %d %d", *a, *g, *v, **m, *m[1], *gm[1], *s.a, *ps->a);
+            return 0;
+        }
+    )prg"};
+    program.compile();
+    program.runAndExpect("9 4 11 1 4 4 7 7");
+}
+
 TEST(Compiler, passArrayToPointerParameter) {
     SourceProgram program{R"prg(int printf(const char *, ...);
         int first(int *p) {
@@ -216,6 +321,18 @@ TEST(Compiler, assignToArrayIsError) {
             a[0] = 0;
             b[0] = 0;
             a = b;
+            return 0;
+        }
+    )prg"};
+    program.compile();
+    program.assertCompilationErrors("type mismatch");
+}
+
+TEST(Compiler, arrayInitializedFromPointerIsError) {
+    SourceProgram program{R"prg(
+        int main() {
+            char *p = "x";
+            char b[4] = p;
             return 0;
         }
     )prg"};
