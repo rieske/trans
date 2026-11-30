@@ -16,8 +16,6 @@ public:
     void accept(AbstractSyntaxTreeVisitor& visitor) override;
     ExprKind exprKind() const override { return ExprKind::Assignment; }
     std::optional<type::Type> typeAtParseTime(const ParseEnvironment& environment) const override;
-
-    symbols::ValueEntry* leftOperandLvalueSymbol(symbols::AnnotationStore& store) const;
 };
 
 } // namespace ast

@@ -91,7 +91,7 @@ TEST(IrDumpFromC, twoNextCallsShareStaticLocal) {
             " int f(void) { return next() + next(); }\n";
     const std::string o1 = compileToIr(src, 1);
     EXPECT_THAT(o1, Not(HasSubstr("CALL next")));
-    EXPECT_THAT(countSubstr(procedureDump(o1, "f"), "INC L$st1_n"), Eq(2));
+    EXPECT_THAT(countSubstr(procedureDump(o1, "f"), "\tL$st1_n := "), Eq(2));
 }
 
 TEST(IrDumpFromC, twoAdd1SitesFoldIndependently) {
@@ -528,8 +528,8 @@ TEST(IrDumpFromC, starAssignStoresThroughPointerAtO0AndO1) {
             "PROC f\n"
             "\t$t0 := *L$loc1_p\n"
             "\t$t1 := 9\n"
-            "\t$t0 := $t1\n"
-            "\t*L$loc1_p := $t0\n"
+            "\t$t2 := $t1\n"
+            "\t*L$loc1_p := $t2\n"
             "\tRETURN\n"
             "ENDPROC f\n"));
     EXPECT_THAT(compileToIr(src, 1), StrEq(
@@ -547,8 +547,8 @@ TEST(IrDumpFromC, starStarAssignStoresThroughInnerLoadAtO0AndO1) {
             "\t$t0 := *L$loc1_pp\n"
             "\t$t1 := *$t0\n"
             "\t$t2 := 9\n"
-            "\t$t1 := $t2\n"
-            "\t*$t0 := $t1\n"
+            "\t$t3 := $t2\n"
+            "\t*$t0 := $t3\n"
             "\tRETURN\n"
             "ENDPROC f\n"));
     EXPECT_THAT(compileToIr(src, 1), StrEq(
@@ -568,8 +568,8 @@ TEST(IrDumpFromC, starStarStarAssignStoresThroughMiddleLoad) {
             "\t$t1 := *$t0\n"
             "\t$t2 := *$t1\n"
             "\t$t3 := 8\n"
-            "\t$t2 := $t3\n"
-            "\t*$t1 := $t2\n"
+            "\t$t4 := $t3\n"
+            "\t*$t1 := $t4\n"
             "\tRETURN\n"
             "ENDPROC f\n"));
     EXPECT_THAT(compileToIr(src, 1), StrEq(
@@ -591,8 +591,8 @@ TEST(IrDumpFromC, starPostfixAssignStoresThroughSavedPointer) {
             "\tL$loc1_p := L$loc1_p + __t0*4 (ptr)\n"
             "\t$t1 := *$t0\n"
             "\t$t2 := 9\n"
-            "\t$t1 := $t2\n"
-            "\t*$t0 := $t1\n"
+            "\t$t3 := $t2\n"
+            "\t*$t0 := $t3\n"
             "\tRETURN\n"
             "ENDPROC f\n"));
     EXPECT_THAT(compileToIr(src, 1), StrEq(
@@ -604,10 +604,24 @@ TEST(IrDumpFromC, starPostfixAssignStoresThroughSavedPointer) {
             "ENDPROC f\n"));
 }
 
+TEST(IrDumpFromC, volatileTargetResultsAreUnqualifiedAtO1) {
+    const char* src = "volatile int v; void f(int e) { v = e; v += e; ++v; v++; }\n";
+    EXPECT_THAT(procedureDump(compileToIr(src, 1), "f"), StrEq(
+            "PROC f\n"
+            "\tv := L$loc1_e\n"
+            "\tv := v + L$loc1_e\n"
+            "\tINC v\n"
+            "\tINC v\n"
+            "\tRETURN\n"));
+}
+
 TEST(IrDumpFromC, starPrefixAssignStoresThroughIncrementedPointer) {
     const char* src = "void f(int *p) { *++p = 9; }\n";
-    EXPECT_THAT(compileToIr(src, 0), HasSubstr("*L$loc1_p :="));
-    EXPECT_THAT(compileToIr(src, 1), HasSubstr("*L$loc1_p :="));
+    for (int level : { 0, 1 }) {
+        const std::string ir = compileToIr(src, level);
+        EXPECT_THAT(ir, HasSubstr("\t$t0 := $t0 + __t0*4 (ptr)\n"));
+        EXPECT_THAT(ir, HasSubstr("\t*$t0 := "));
+    }
 }
 
 TEST(IrDumpFromC, starCastAssignStoresThroughCastTemp) {
@@ -617,8 +631,8 @@ TEST(IrDumpFromC, starCastAssignStoresThroughCastTemp) {
             "\t$t0 := L$loc1_p\n"
             "\t$t1 := *$t0\n"
             "\t$t2 := 9\n"
-            "\t$t1 := $t2\n"
-            "\t*$t0 := $t1\n"
+            "\t$t3 := $t2\n"
+            "\t*$t0 := $t3\n"
             "\tRETURN\n"
             "ENDPROC f\n"));
     EXPECT_THAT(compileToIr(src, 1), StrEq(
@@ -638,8 +652,8 @@ TEST(IrDumpFromC, starOffsetAssignStoresThroughPointerOffset) {
             "\t$t1 := L$loc1_p + $t0*4 (ptr)\n"
             "\t$t2 := *$t1\n"
             "\t$t3 := 9\n"
-            "\t$t2 := $t3\n"
-            "\t*$t1 := $t2\n"
+            "\t$t4 := $t3\n"
+            "\t*$t1 := $t4\n"
             "\tRETURN\n"
             "ENDPROC f\n"));
     EXPECT_THAT(compileToIr(src, 1), StrEq(

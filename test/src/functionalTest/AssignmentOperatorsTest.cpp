@@ -732,5 +732,30 @@ TEST(Compiler, narrowShiftAssignTruncatesResult) {
     program.runAndExpect("2 -64 4 0 -1");
 }
 
+TEST(Compiler, assignmentYieldsTheStoredValueBeforeALaterCall) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        int x;
+        int *gp;
+        struct B { unsigned f : 3; } s;
+        _Bool b;
+        int reset(void) { x = 1; *gp = 1; s.f = 1; b = 0; return 0; }
+        int main() {
+            int y = 1;
+            gp = &y;
+            x = 1;
+            int r1 = (x = 5) + reset();
+            int r2 = (x += 2) + reset();
+            int r3 = (*gp = 7) + reset();
+            int r4 = (y *= 4) + reset();
+            int r5 = (s.f = 13) + reset();
+            int r6 = (b = 5) + reset();
+            printf("%d %d %d %d %d %d", r1, r2, r3, r4, r5, r6);
+            return 0;
+        }
+    )prg"};
+    program.compile();
+    program.runAndExpect("5 3 7 4 5 1");
+}
+
 }
 

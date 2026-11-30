@@ -200,7 +200,7 @@ void SemanticAnalysisVisitor::visit(ast::PostfixExpression& expression) {
     // The value of `x++` is the value before the increment, so that saved copy is the node's
     // result. Leaving the operand here makes consumers that read Result see the new value.
     expression.setTypeAndResult(annotations(),
-            symbolTable.createTemporarySymbol(operandSymbol.getType()));
+            symbolTable.createTemporarySymbol(type::afterLvalueConversion(operandSymbol.getType())));
     expression.setType(expression.operandType());
 
     checkIncrementOperand(*this, expression.getOperandExpression()->isLval(),
@@ -214,7 +214,8 @@ void SemanticAnalysisVisitor::visit(ast::PrefixExpression& expression) {
     }
     rejectFunctionValue(expression.operandType(), expression.getContext());
 
-    expression.setTypeAndResult(annotations(), *expression.operandSymbol(annotations()));
+    expression.setTypeAndResult(annotations(), symbolTable.createTemporarySymbol(
+            type::afterLvalueConversion(expression.operandSymbol(annotations())->getType())));
     expression.setType(expression.operandType());
 
     checkIncrementOperand(*this, expression.getOperandExpression()->isLval(),
@@ -695,7 +696,11 @@ void SemanticAnalysisVisitor::visit(ast::AssignmentExpression& expression) {
                     symbolTable, annotations());
         }
 
-        expression.setTypeAndResult(annotations(), *expression.leftOperandSymbol(annotations()));
+        const auto& object = *expression.leftOperandSymbol(annotations());
+        expression.setTypeAndResult(annotations(),
+                type::isProductScalar(left)
+                        ? symbolTable.createTemporarySymbol(type::afterLvalueConversion(object.getType()))
+                        : object);
         expression.setType(left);
     } else {
         semanticError("lvalue required on the left side of assignment", expression.getContext());
