@@ -1117,17 +1117,139 @@ TEST(IrPasses, coalesceCopies_mergesACopiedLoadedValue) {
             "ENDPROC f\n"));
 }
 
-TEST(IrPasses, coalesceCopies_keepsATempUsedAfterTheCopy) {
+TEST(IrPasses, coalesceCopies_keepsATempUsedAfterItsCopyIntoAGlobal) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    ir.procedures.push_back(makeProc(ir.strings, "f", {
+            ir::assignConstant(n("5"), n("t1")),
+            ir::assign(n("t1"), n("g")),
+            ir::call(n("h")),
+            ir::add(n("t1"), n("g"), n("t2")),
+            ir::ret(n("t2")),
+    }, exprTemps(ir.strings, { "t1", "t2" })));
+    ir.globals.push_back(globalInt("g"));
+    const std::string before = toString(ir);
+
+    coalesceCopies(ir);
+
+    EXPECT_THAT(toString(ir), StrEq(before));
+}
+
+TEST(IrPasses, coalesceCopies_renamesATempUsedAfterItsCopyIntoALocal) {
     IntermediateRepresentation ir;
     IrN n { ir.strings };
     ProcedureFrame frame = exprTemps(ir.strings, { "t1", "t2" });
-    frame.locals.push_back(integral(ir.strings, "x"));
+    frame.locals.push_back(integral(ir.strings, "i"));
+    frame.locals.push_back(integral(ir.strings, "n"));
     ir.procedures.push_back(makeProc(ir.strings, "f", {
-            ir::assignConstant(n("5"), n("t1")),
-            ir::assign(n("t1"), n("x")),
-            ir::call(n("h")),
-            ir::add(n("t1"), n("x"), n("t2")),
+            ir::assign(n("i"), n("t1")),
+            ir::inc(n("t1")),
+            ir::assign(n("t1"), n("i")),
+            ir::add(n("t1"), n("n"), n("t2")),
             ir::ret(n("t2")),
+    }, std::move(frame)));
+
+    coalesceCopies(ir);
+
+    EXPECT_THAT(toString(ir), StrEq(
+            "PROC f\n"
+            "\tINC i\n"
+            "\tt2 := i + n\n"
+            "\tRETURN t2\n"
+            "ENDPROC f\n"));
+}
+
+TEST(IrPasses, coalesceCopies_renamesThroughATempDestination) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    ProcedureFrame frame = exprTemps(ir.strings, { "t1", "t2" });
+    for (const char* name : { "a", "b", "x", "y" }) {
+        frame.locals.push_back(integral(ir.strings, name));
+    }
+    ir.procedures.push_back(makeProc(ir.strings, "f", {
+            ir::add(n("a"), n("a"), n("t1")),
+            ir::assign(n("t1"), n("t2")),
+            ir::assign(n("t2"), n("x")),
+            ir::add(n("t1"), n("b"), n("y")),
+            ir::ret(n("y")),
+    }, std::move(frame)));
+
+    coalesceCopies(ir);
+
+    EXPECT_THAT(toString(ir), StrEq(
+            "PROC f\n"
+            "\tx := a + a\n"
+            "\ty := x + b\n"
+            "\tRETURN y\n"
+            "ENDPROC f\n"));
+}
+
+TEST(IrPasses, coalesceCopies_keepsASelfCopy) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    ProcedureFrame frame = exprTemps(ir.strings, { "t1" });
+    frame.locals.push_back(integral(ir.strings, "a"));
+    ir.procedures.push_back(makeProc(ir.strings, "f", {
+            ir::add(n("a"), n("a"), n("t1")),
+            ir::assign(n("t1"), n("t1")),
+            ir::ret(n("t1")),
+    }, std::move(frame)));
+    const std::string before = toString(ir);
+
+    coalesceCopies(ir);
+
+    EXPECT_THAT(toString(ir), StrEq(before));
+}
+
+TEST(IrPasses, coalesceCopies_keepsALiveTempWhenItsLocalIsWrittenBeforeTheLastUse) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    ProcedureFrame frame = exprTemps(ir.strings, { "t1" });
+    frame.locals.push_back(integral(ir.strings, "i"));
+    ir.procedures.push_back(makeProc(ir.strings, "f", {
+            ir::assign(n("i"), n("t1")),
+            ir::inc(n("t1")),
+            ir::assign(n("t1"), n("i")),
+            ir::assignConstant(n("5"), n("i")),
+            ir::ret(n("t1")),
+    }, std::move(frame)));
+    const std::string before = toString(ir);
+
+    coalesceCopies(ir);
+
+    EXPECT_THAT(toString(ir), StrEq(before));
+}
+
+TEST(IrPasses, coalesceCopies_keepsALiveTempThatIsRedefinedAfterItsCopy) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    ProcedureFrame frame = exprTemps(ir.strings, { "t1" });
+    frame.locals.push_back(integral(ir.strings, "i"));
+    ir.procedures.push_back(makeProc(ir.strings, "f", {
+            ir::assign(n("i"), n("t1")),
+            ir::inc(n("t1")),
+            ir::assign(n("t1"), n("i")),
+            ir::inc(n("t1")),
+            ir::ret(n("t1")),
+    }, std::move(frame)));
+    const std::string before = toString(ir);
+
+    coalesceCopies(ir);
+
+    EXPECT_THAT(toString(ir), StrEq(before));
+}
+
+TEST(IrPasses, coalesceCopies_keepsALiveTempAcrossALabel) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    ProcedureFrame frame = exprTemps(ir.strings, { "t1" });
+    frame.locals.push_back(integral(ir.strings, "i"));
+    ir.procedures.push_back(makeProc(ir.strings, "f", {
+            ir::assign(n("i"), n("t1")),
+            ir::inc(n("t1")),
+            ir::assign(n("t1"), n("i")),
+            ir::label(n("L")),
+            ir::ret(n("t1")),
     }, std::move(frame)));
     const std::string before = toString(ir);
 
