@@ -48,16 +48,17 @@ void StackMachine::emitX87Compare(Value& left, Value& right) {
     storeInMemory(right);
     assembly << instructionSet->loadX87(memoryOperand(right), 16);
     assembly << instructionSet->loadX87(memoryOperand(left), 16);
-    assembly << instructionSet->fucomip();
-    assembly << instructionSet->fstpSt0();
-    // fucomip sets CF for NaN, same as ucomi. The parity skip has to see it.
-    unorderedCompare_ = true;
+    emitX87ComparePop();
 }
 
 void StackMachine::emitX87ZeroCompare(Value& symbol) {
     storeInMemory(symbol);
     assembly << instructionSet->loadX87(memoryOperand(symbol), 16);
     assembly << instructionSet->fldz();
+    emitX87ComparePop();
+}
+
+void StackMachine::emitX87ComparePop() {
     assembly << instructionSet->fucomip();
     assembly << instructionSet->fstpSt0();
 }
@@ -107,8 +108,7 @@ void StackMachine::emitX87Convert(Value& operand, Value& result, bool unsignedSo
             assembly << instructionSet->fild(memoryOperand(result), 8);
             assembly << instructionSet->fchs();
             assembly << instructionSet->loadX87(memoryOperand(operand), 16);
-            assembly << instructionSet->fucomip();
-            assembly << instructionSet->fstpSt0();
+            emitX87ComparePop();
             assembly << instructionSet->jb(small);
             assembly << instructionSet->loadX87(memoryOperand(operand), 16);
             assembly << instructionSet->fild(memoryOperand(result), 8);

@@ -168,15 +168,41 @@ TEST(Compiler, floatNegativeZeroIsFalseAndNaNIsTrue) {
             float z;
             float fn;
             double n;
+            long double ln;
             z = -0.0f;
             fn = 0.0f / 0.0f;
             n = 0.0 / 0.0;
-            printf("%d %d %d", z ? 1 : 0, fn ? 1 : 0, n ? 1 : 0);
+            ln = 0.0L / 0.0L;
+            printf("%d %d %d %d", z ? 1 : 0, fn ? 1 : 0, n ? 1 : 0, ln ? 1 : 0);
             return 0;
         }
     )prg"};
     program.compile();
-    program.runAndExpect("0 1 1");
+    program.runAndExpect("0 1 1 1");
+}
+
+TEST(Compiler, complexNanIsTrueAndUnequal) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        void *memcpy(void *, const void *, unsigned long);
+        #define SHOW(c) printf("%d%d%d%d ", (c) ? 1 : 0, !(c), (c) == (c), (c) != (c))
+        int main(void) {
+            volatile double zero = 0.0;
+            double nan = zero / zero;
+            double imagNan[2] = { 0.0, nan };
+            double _Complex r = nan;
+            double _Complex i;
+            memcpy(&i, imagNan, sizeof i);
+            SHOW(r);
+            SHOW(i);
+            SHOW((float _Complex)r);
+            SHOW((float _Complex)i);
+            SHOW((long double _Complex)r);
+            SHOW((long double _Complex)i);
+            return 0;
+        }
+    )prg"};
+    program.compile();
+    program.runAndExpect("1001 1001 1001 1001 1001 1001 ");
 }
 
 // gcc truncates a double toward zero when converting to unsigned long long.

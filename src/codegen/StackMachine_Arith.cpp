@@ -143,9 +143,9 @@ void StackMachine::mod(int leftOperandName, int rightOperandName, int resultName
 }
 
 void StackMachine::compare(int leftSymbolName, int rightSymbolName, bool signedRel) {
-    unorderedCompare_ = false;
     auto& leftSymbol = resolve(leftSymbolName);
     auto& rightSymbol = resolve(rightSymbolName);
+    unorderedCompare_ = leftSymbol.getType() != Type::INTEGRAL || rightSymbol.getType() != Type::INTEGRAL;
     if (tryComplexCompare(leftSymbol, rightSymbol)) {
         return;
     }
@@ -164,7 +164,6 @@ void StackMachine::compare(int leftSymbolName, int rightSymbolName, bool signedR
         loadValueToXmm(leftSymbol, 0, destFloat32);
         loadValueToXmm(rightSymbol, 1, destFloat32);
         assembly << (destFloat32 ? instructionSet->ucomiss(0, 1) : instructionSet->ucomisd(0, 1));
-        unorderedCompare_ = true;
         return;
     }
 
@@ -175,8 +174,8 @@ void StackMachine::compare(int leftSymbolName, int rightSymbolName, bool signedR
 }
 
 void StackMachine::zeroCompare(int symbolName) {
-    unorderedCompare_ = false;
     auto& symbol = resolve(symbolName);
+    unorderedCompare_ = symbol.getType() != Type::INTEGRAL;
     if (tryComplexZeroCompare(symbol)) {
         return;
     }
@@ -197,7 +196,6 @@ void StackMachine::zeroCompare(int symbolName) {
             assembly << instructionSet->movqGprToXmm(zero, 1);
             assembly << instructionSet->ucomisd(0, 1);
         }
-        unorderedCompare_ = true;
         return;
     }
     if (tryWideZeroCompare(symbol)) {
