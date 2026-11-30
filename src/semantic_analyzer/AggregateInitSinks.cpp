@@ -54,12 +54,9 @@ void FieldPlanSink::placeScalar(const type::FoundMember& slot, ast::Expression* 
     const auto& addr = symbolTable.createTemporarySymbol(type::pointer(storeType));
     field.addressName = addr.getName();
     if (value && value->hasResultSymbol(annotations)) {
-        decayArrayToPointer(*value, storeType, symbolTable, annotations);
-        const type::Type src = assignSourceType(*value, storeType, annotations);
-        if (!visitor.checkAssign(storeType, src, context, value)) {
+        if (!visitor.convertAsIfByAssignment(*value, storeType, context)) {
             failed = true;
         }
-        maybeSetConversion(value, storeType, symbolTable, annotations);
         field.zeroInitialize = false;
         if (auto* converted = annotations.conversion(value)) {
             field.sourceName = converted->getName();

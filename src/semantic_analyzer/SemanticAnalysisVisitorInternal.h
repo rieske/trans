@@ -67,21 +67,6 @@ inline void markAddressOnly(ast::Expression& expr, symbols::AnnotationStore& sto
     expr.setAggregateAddressResult(store, *lv, expr.expressionType());
 }
 
-// Array lvalue used as a pointer: result is a pointer temp.
-inline void decayArrayToPointer(ast::Expression& expr, const type::Type& dest,
-        SymbolTable& symbolTable, symbols::AnnotationStore& store) {
-    if (!expr.hasResultSymbol(store)) {
-        return;
-    }
-    const type::Type actual = expr.getResultSymbol(store)->getType();
-    if (!actual.isArray() || !dest.isPointer()) {
-        return;
-    }
-    expr.setLvalueSymbol(store, *expr.getResultSymbol(store));
-    expr.setAggregateAddressResult(store, symbolTable.createTemporarySymbol(actual.decayArray()),
-            actual);
-}
-
 inline void setAnalyzedType(ast::Expression& expr, const type::Type& t,
         SymbolTable& symbolTable, symbols::AnnotationStore& store) {
     if (t.isVoid()) {
@@ -101,7 +86,8 @@ inline bool decayArrayValue(ast::Expression& expr, SymbolTable& symbolTable,
     if (!actual.isArray()) {
         return false;
     }
-    decayArrayToPointer(expr, actual.decayArray(), symbolTable, store);
+    expr.setLvalueSymbol(store, *expr.getResultSymbol(store));
+    expr.setAggregateAddressResult(store, symbolTable.createTemporarySymbol(actual.decayArray()), actual);
     return true;
 }
 
@@ -116,12 +102,13 @@ inline void takeAnalyzedFrom(ast::Expression& dest, ast::Expression& src,
 }
 
 // Source type for assignment/init/return into `dest`.
-// Dual-type aggregate addresses use the pointer value when dest is a pointer
-// (array-row decay); structure destinations still see the aggregate expression type.
+// Dual-type aggregate addresses use the pointer value when dest is a scalar
+// (array decay); structure destinations still see the aggregate expression type.
 inline type::Type assignSourceType(const ast::Expression& expr, const type::Type& dest,
         symbols::AnnotationStore& store) {
     // Dual-type: C object/function type on the node, address in Result.
-    if ((expr.holdsAggregateAddress() || expr.holdsFunctionDesignator()) && dest.isPointer()) {
+    if ((expr.holdsAggregateAddress() && type::isProductScalar(dest))
+            || (expr.holdsFunctionDesignator() && dest.isPointer())) {
         return expr.getResultSymbol(store)->getType();
     }
     return expr.expressionType();

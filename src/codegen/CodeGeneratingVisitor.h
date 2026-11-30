@@ -99,11 +99,11 @@ private:
     void emitBooleanConvert(int source, int dest);
     void emitConvert(int source, int dest,
             const type::Type& sourceType, const type::Type& destType);
-    // Storage home: array object after call-arg decay (Lvalue), otherwise Result.
+    // Storage home: array object after decay (Lvalue), otherwise Result.
     symbols::ValueEntry* objectHome(ast::Expression& expression) const;
     // Address of an array object: VLA home already holds it, else LEA the frame object.
     void emitArrayObjectAddress(const symbols::ValueEntry& object, int dest);
-    // Result after optional array decay (addressOf) or numeric/bool Conversion.
+    // Result after optional array decay (addressOf) then numeric/bool Conversion.
     int convertedResult(ast::Expression& expression);
     void emitStructFieldInits(int object,
             const std::vector<symbols::StructFieldInit>& fieldStores);

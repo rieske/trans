@@ -250,24 +250,14 @@ void CodeGeneratingVisitor::visit(ast::UnaryExpression& expression) {
         }
         break;
     case type::UnaryOp::Deref: {
-        const symbols::ValueEntry* operand = expression.operandSymbol(store_);
+        const int pointer = convertedResult(*expression.getOperandExpression());
         const symbols::ValueEntry* result = expression.getResultSymbol(store_);
         const symbols::ValueEntry* lvalue = expression.getLvalueSymbol(store_);
-        if (operand->getType().isPointer()) {
-            if (type::isPointerToFunction(operand->getType())) {
-                emitAssignUnlessSame(id(*operand), id(*result));
-                break;
-            }
-            if (lvalue && id(*result) == id(*lvalue)) {
-                emitAssignUnlessSame(id(*operand), id(*result));
-            } else {
-                emit(ir::dereference(id(*operand), id(*result)));
-            }
-        } else if (expression.operandType().isArray()) {
-            emitArrayObjectAddress(*operand, id(*lvalue));
-            if (id(*result) != id(*lvalue)) {
-                emit(ir::dereference(id(*lvalue), id(*result)));
-            }
+        if (type::isPointerToFunction(expression.operandSymbol(store_)->getType())
+                || (lvalue && id(*result) == id(*lvalue))) {
+            emitAssignUnlessSame(pointer, id(*result));
+        } else {
+            emit(ir::dereference(pointer, id(*result)));
         }
         break;
     }
