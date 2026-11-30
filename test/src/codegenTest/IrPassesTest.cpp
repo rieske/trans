@@ -1184,6 +1184,26 @@ TEST(IrPasses, coalesceCopies_keepsAGlobalAcrossACallOrAStoreThroughAPointer) {
     EXPECT_THAT(toString(ir), StrEq(before));
 }
 
+TEST(IrPasses, coalesceCopies_keepsAGlobalAcrossALoad) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    ProcedureFrame frame = exprTemps(ir.strings, { "t1", "t2" });
+    frame.locals.push_back(integral(ir.strings, "q", 8));
+    ir.procedures.push_back(makeProc(ir.strings, "f", {
+            ir::assign(n("g"), n("t1")),
+            ir::inc(n("t1")),
+            ir::dereference(n("q"), n("t2")),
+            ir::assign(n("t1"), n("g")),
+            ir::ret(n("t2")),
+    }, std::move(frame)));
+    ir.globals.push_back(globalInt("g"));
+    const std::string before = toString(ir);
+
+    coalesceCopies(ir);
+
+    EXPECT_THAT(toString(ir), StrEq(before));
+}
+
 TEST(IrPasses, coalesceCopies_keepsConversionsAndVolatileDestinations) {
     IntermediateRepresentation ir;
     IrN n { ir.strings };
@@ -1479,6 +1499,68 @@ TEST(IrPasses, forwardLocalLoads_replacesStoreWhenObjectIsAssigned) {
     forwardLocalLoads(ir.procedures.front());
 
     EXPECT_THAT(toString(ir), HasSubstr("t2 := t3"));
+}
+
+TEST(IrPasses, forwardLocalLoads_stopsAtAStoreThroughAnUnknownPointer) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    ProcedureFrame frame = exprTemps(ir.strings, { "p", "t1", "t2", "t3" });
+    frame.locals.push_back(integral(ir.strings, "x"));
+    frame.locals.push_back(integral(ir.strings, "q", 8));
+    ir.procedures.push_back(makeProc(ir.strings, "f", {
+            ir::addressOf(n("x"), n("p")),
+            ir::lvalueAssign(n("t1"), n("p")),
+            ir::lvalueAssign(n("t3"), n("q")),
+            ir::dereference(n("p"), n("t2")),
+            ir::ret(n("t2")),
+    }, std::move(frame)));
+
+    forwardLocalLoads(ir.procedures.front());
+
+    EXPECT_THAT(toString(ir), HasSubstr("t2 := *p"));
+}
+
+TEST(IrPasses, forwardLocalLoads_stopsAtACallOnlyForEscapedObjects) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    ProcedureFrame frame = exprTemps(ir.strings, { "p", "q", "t1", "t2", "t3", "t4" });
+    frame.locals.push_back(integral(ir.strings, "x"));
+    frame.locals.push_back(integral(ir.strings, "y"));
+    ir.procedures.push_back(makeProc(ir.strings, "f", {
+            ir::addressOf(n("x"), n("p")),
+            ir::lvalueAssign(n("t1"), n("p")),
+            ir::addressOf(n("y"), n("q")),
+            ir::lvalueAssign(n("t3"), n("q")),
+            ir::argument(n("q")),
+            ir::call(n("h")),
+            ir::dereference(n("p"), n("t2")),
+            ir::dereference(n("q"), n("t4")),
+            ir::ret(n("t2")),
+    }, std::move(frame)));
+
+    forwardLocalLoads(ir.procedures.front());
+
+    EXPECT_THAT(toString(ir), HasSubstr("t2 := t1"));
+    EXPECT_THAT(toString(ir), HasSubstr("t4 := *q"));
+}
+
+TEST(IrPasses, forwardLocalLoads_stopsAtVaArg) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    ProcedureFrame frame = exprTemps(ir.strings, { "p", "t1", "t2", "t3" });
+    frame.locals.push_back(integral(ir.strings, "x"));
+    frame.locals.push_back(integral(ir.strings, "ap", 8));
+    ir.procedures.push_back(makeProc(ir.strings, "f", {
+            ir::addressOf(n("x"), n("p")),
+            ir::lvalueAssign(n("t1"), n("p")),
+            ir::vaArg(n("ap"), n("t3")),
+            ir::dereference(n("p"), n("t2")),
+            ir::ret(n("t2")),
+    }, std::move(frame)));
+
+    forwardLocalLoads(ir.procedures.front());
+
+    EXPECT_THAT(toString(ir), HasSubstr("t2 := *p"));
 }
 
 TEST(IrPasses, applyCfgPasses_doesNotCopyPropagate) {
@@ -2098,6 +2180,58 @@ TEST(IrPasses, runIrPasses_combinesOppositeSubAdd) {
             "\tb := n - c2\n"
             "\tRETURN b\n"
             "ENDPROC f\n"));
+}
+
+TEST(IrPasses, foldConstants_combinesAGlobalChain) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    ir.procedures.push_back(makeProc(ir.strings, "f", {
+            ir::assignConstant(n("4"), n("c1")),
+            ir::add(n("g"), n("c1"), n("a")),
+            ir::assignConstant(n("3"), n("c2")),
+            ir::sub(n("a"), n("c2"), n("b")),
+            ir::ret(n("b")),
+    }, exprTemps(ir.strings, { "c1", "a", "c2", "b" })));
+
+    foldConstants(ir.procedures.front(), ir.strings);
+
+    EXPECT_THAT(toString(ir), HasSubstr("b := g + c2"));
+}
+
+TEST(IrPasses, foldConstants_keepsAGlobalChainAcrossACall) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    ir.procedures.push_back(makeProc(ir.strings, "f", {
+            ir::assignConstant(n("4"), n("c1")),
+            ir::add(n("g"), n("c1"), n("a")),
+            ir::call(n("h")),
+            ir::assignConstant(n("3"), n("c2")),
+            ir::sub(n("a"), n("c2"), n("b")),
+            ir::ret(n("b")),
+    }, exprTemps(ir.strings, { "c1", "a", "c2", "b" })));
+
+    foldConstants(ir.procedures.front(), ir.strings);
+
+    EXPECT_THAT(toString(ir), HasSubstr("b := a - c2"));
+}
+
+TEST(IrPasses, foldConstants_keepsAGlobalChainAcrossAStoreThroughAPointer) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    ProcedureFrame frame = exprTemps(ir.strings, { "c1", "a", "c2", "b", "t" });
+    frame.locals.push_back(integral(ir.strings, "q", 8));
+    ir.procedures.push_back(makeProc(ir.strings, "f", {
+            ir::assignConstant(n("4"), n("c1")),
+            ir::add(n("g"), n("c1"), n("a")),
+            ir::lvalueAssign(n("t"), n("q")),
+            ir::assignConstant(n("3"), n("c2")),
+            ir::sub(n("a"), n("c2"), n("b")),
+            ir::ret(n("b")),
+    }, std::move(frame)));
+
+    foldConstants(ir.procedures.front(), ir.strings);
+
+    EXPECT_THAT(toString(ir), HasSubstr("b := a - c2"));
 }
 
 TEST(IrPasses, runIrPasses_combinesOuterAddOfInnerSub) {

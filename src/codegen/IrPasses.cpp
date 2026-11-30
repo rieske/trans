@@ -611,8 +611,7 @@ bool unchangedBetween(const std::vector<Instruction>& body, const Instruction* i
         if (&inst == outer) {
             return true;
         }
-        if (inst.op == Op::Call || inst.op == Op::LvalueAssign || inst.op == Op::VaStart
-                || inst.op == Op::VaArg || inst.op == Op::VaCopy) {
+        if (mayWriteMemory(inst.op)) {
             return false;
         }
         SymbolRefs refs;
@@ -1616,7 +1615,7 @@ void forwardLocalLoads(Procedure& procedure) {
                 }
             }
             valueOf.dropEscaped(escaped);
-        } else if (inst.op == Op::VaStart || inst.op == Op::VaArg || inst.op == Op::VaCopy) {
+        } else if (mayWriteMemory(inst.op)) {
             valueOf.clear();
             pointsTo.clear();
         } else {
@@ -1928,21 +1927,6 @@ void validateOperands(const IntermediateRepresentation& ir, std::string_view sta
     }
 }
 
-bool touchesMemory(Op op) {
-    switch (op) {
-    case Op::Call:
-    case Op::Dereference:
-    case Op::LvalueAssign:
-    case Op::VaStart:
-    case Op::VaArg:
-    case Op::VaCopy:
-    case Op::VaEnd:
-        return true;
-    default:
-        return false;
-    }
-}
-
 void renameValue(Instruction& inst, int from, int to) {
     for (int* field : { &inst.arg0, &inst.arg1, &inst.result, &inst.memoryReturnDest }) {
         if (*field == from) {
@@ -1971,7 +1955,7 @@ void coalesceCopies(Procedure& procedure, const std::unordered_map<int, Value>& 
         }
         const bool barrier = body[k].op == Op::Label || instructionTransfersControl(body[k]);
         barriersBefore[k + 1] = barriersBefore[k] + (barrier ? 1 : 0);
-        memoryOpsBefore[k + 1] = memoryOpsBefore[k] + (touchesMemory(body[k].op) ? 1 : 0);
+        memoryOpsBefore[k + 1] = memoryOpsBefore[k] + (mayAccessMemory(body[k].op) ? 1 : 0);
     }
 
     std::unordered_map<int, std::size_t> firstSeen;

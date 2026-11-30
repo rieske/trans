@@ -219,6 +219,19 @@ TEST(Licm, doesNotHoistDereferenceWhenLoopStores) {
     EXPECT_THAT(hoistLoopInvariants(p, ir.strings).hoisted, Eq(0));
 }
 
+TEST(Licm, doesNotHoistDereferenceWhenLoopCalls) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    Procedure p = makeProc(ir.strings, {
+            ir::label(n("L")),
+            ir::dereference(n("p"), n("t")),
+            ir::call(n("h")),
+            ir::inc(n("i")),
+            ir::jump(n("L")),
+    }, withArgs(exprTemps(ir.strings, { "t" }), ir.strings, { "p", "i" }));
+    EXPECT_THAT(hoistLoopInvariants(p, ir.strings).hoisted, Eq(0));
+}
+
 TEST(Licm, doesNotHoistDiv) {
     IntermediateRepresentation ir;
     IrN n { ir.strings };

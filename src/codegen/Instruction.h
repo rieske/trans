@@ -126,6 +126,9 @@ enum class InstructionClass { Label, Terminator, Ordinary };
 
 InstructionClass instructionClass(Op op);
 bool instructionTransfersControl(const Instruction& instruction);
+// Memory beyond the operands collectSymbolRefs reports.
+bool mayWriteMemory(Op op);
+bool mayAccessMemory(Op op);
 void validateInstruction(const Instruction& instruction);
 
 void print(std::ostream& stream, const Instruction& instruction, const IrStringTable& strings);
