@@ -102,13 +102,12 @@ void StackMachine::emitComplexCompare(Value& left, Value& right) {
     const std::string done = "__ccmp" + std::to_string(id) + "d";
     loadX87At(left, 0, part);
     loadX87At(right, 0, part);
-    assembly << instructionSet->fucomip();
-    assembly << instructionSet->fstpSt0();
+    emitX87ComparePop();
+    assembly << instructionSet->jp(done);
     assembly << instructionSet->jne(done);
     loadX87At(left, part, part);
     loadX87At(right, part, part);
-    assembly << instructionSet->fucomip();
-    assembly << instructionSet->fstpSt0();
+    emitX87ComparePop();
     assembly.label(instructionSet->label(done));
 }
 
@@ -118,13 +117,12 @@ void StackMachine::emitComplexZeroCompare(Value& symbol) {
     const std::string done = "__cz" + std::to_string(id) + "d";
     loadX87At(symbol, 0, part);
     assembly << instructionSet->fldz();
-    assembly << instructionSet->fucomip();
-    assembly << instructionSet->fstpSt0();
+    emitX87ComparePop();
+    assembly << instructionSet->jp(done);
     assembly << instructionSet->jne(done);
     loadX87At(symbol, part, part);
     assembly << instructionSet->fldz();
-    assembly << instructionSet->fucomip();
-    assembly << instructionSet->fstpSt0();
+    emitX87ComparePop();
     assembly.label(instructionSet->label(done));
 }
 

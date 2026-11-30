@@ -189,6 +189,7 @@ private:
     void emitX87UnaryMinus(Value& operand, Value& result);
     void emitX87Compare(Value& left, Value& right);
     void emitX87ZeroCompare(Value& symbol);
+    void emitX87ComparePop();
     void emitX87Convert(Value& operand, Value& result, bool unsignedSource);
     void setCompareFlagsFromTernary(Register& acc, bool signedRel);
 
@@ -325,7 +326,7 @@ private:
     std::optional<VariadicFrame> variadicFrame;
     int vaArgSeq { 0 };
     int wideLabel_ { 0 };
-    // ucomi sets ZF and CF for unordered as well as for equal and below.
+    // ucomi and fucomip set ZF and CF for unordered as well as for equal and below.
     bool unorderedCompare_ { false };
 };
 
