@@ -28,17 +28,12 @@ int realX87Bytes(const Value& v) {
 
 } // namespace
 
-MemoryOperand StackMachine::partOperand(Value& symbol, int byteOffset) {
-    storeInMemory(symbol);
-    return memoryOperand(symbol, byteOffset);
-}
-
 void StackMachine::loadX87At(Value& symbol, int byteOffset, int sizeBytes) {
-    assembly << instructionSet->loadX87(partOperand(symbol, byteOffset), sizeBytes);
+    assembly << instructionSet->loadX87(memoryOperand(symbol, byteOffset), sizeBytes);
 }
 
 void StackMachine::storeX87At(Value& symbol, int byteOffset, int sizeBytes) {
-    assembly << instructionSet->storeX87(partOperand(symbol, byteOffset), sizeBytes);
+    assembly << instructionSet->storeX87(memoryOperand(symbol, byteOffset), sizeBytes);
 }
 
 bool StackMachine::tryComplexBinary(Value& left, Value& right, Value& result, X87Op op) {

@@ -179,7 +179,6 @@ private:
     void emitComplexZeroCompare(Value& symbol);
     void loadX87At(Value& symbol, int byteOffset, int sizeBytes);
     void storeX87At(Value& symbol, int byteOffset, int sizeBytes);
-    MemoryOperand partOperand(Value& symbol, int byteOffset);
     void emitFloatingOrX87Binary(Value& left, Value& right, Value& result,
             std::string (InstructionSet::*ssOp)(int, int) const,
             std::string (InstructionSet::*sdOp)(int, int) const,
@@ -249,7 +248,7 @@ private:
     // Load into dest without reg.assign; required for memory-only values.
     void loadWithoutBinding(Value& symbol, Register& dest);
     MemoryOperand memoryOperand(const Address& address, int byteOffset = 0) const;
-    MemoryOperand memoryOperand(const Value& symbol, int byteOffset = 0) const;
+    MemoryOperand memoryOperand(Value& symbol, int byteOffset = 0);
     void emitComplexX87Load(Value& symbol);
     void emitComplexX87Store(Value& symbol);
     void emitLoad(Value& symbol, Register& dest);

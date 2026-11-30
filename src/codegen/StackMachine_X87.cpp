@@ -13,9 +13,6 @@ bool StackMachine::tryX87Binary(Value& left, Value& right, Value& result, X87Op 
 }
 
 void StackMachine::emitX87Binary(Value& left, Value& right, Value& result, X87Op op) {
-    storeInMemory(left);
-    storeInMemory(right);
-    storeInMemory(result);
     assembly << instructionSet->loadX87(memoryOperand(left), 16);
     assembly << instructionSet->loadX87(memoryOperand(right), 16);
     switch (op) {
@@ -36,23 +33,18 @@ void StackMachine::emitX87Binary(Value& left, Value& right, Value& result, X87Op
 }
 
 void StackMachine::emitX87UnaryMinus(Value& operand, Value& result) {
-    storeInMemory(operand);
-    storeInMemory(result);
     assembly << instructionSet->loadX87(memoryOperand(operand), 16);
     assembly << instructionSet->fchs();
     assembly << instructionSet->storeX87(memoryOperand(result), 16);
 }
 
 void StackMachine::emitX87Compare(Value& left, Value& right) {
-    storeInMemory(left);
-    storeInMemory(right);
     assembly << instructionSet->loadX87(memoryOperand(right), 16);
     assembly << instructionSet->loadX87(memoryOperand(left), 16);
     emitX87ComparePop();
 }
 
 void StackMachine::emitX87ZeroCompare(Value& symbol) {
-    storeInMemory(symbol);
     assembly << instructionSet->loadX87(memoryOperand(symbol), 16);
     assembly << instructionSet->fldz();
     emitX87ComparePop();
@@ -64,8 +56,6 @@ void StackMachine::emitX87ComparePop() {
 }
 
 void StackMachine::emitX87Convert(Value& operand, Value& result, bool unsignedSource) {
-    storeInMemory(operand);
-    storeInMemory(result);
     const bool srcX = isX87Float(operand);
     const bool dstX = isX87Float(result);
     const bool srcF = operand.getType() == Type::FLOATING;

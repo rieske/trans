@@ -44,11 +44,10 @@ void StackMachine::dumpVariadicSaveArea(const std::vector<int>& vaGpHome,
 
 void StackMachine::loadVaListTagPointer(int apName, Register& dest) {
     auto& ap = resolve(apName);
-    storeInMemory(ap);
     if (ap.getSizeInBytes() > MACHINE_WORD_SIZE) {
         assembly << instructionSet->lea(memoryOperand(ap), dest);
     } else {
-        emitLoad(ap, dest);
+        copyToRegister(ap, dest);
     }
 }
 
@@ -123,8 +122,6 @@ void StackMachine::vaArg(int apName, int resultName) {
     Register& offsetReg = get64BitRegisterExcluding(tag);
     Register& addrReg = get64BitRegisterExcluding(std::vector<Register*> { &tag, &offsetReg });
     Register& wordReg = get64BitRegisterExcluding(std::vector<Register*> { &tag, &offsetReg, &addrReg });
-
-    storeInMemory(result);
 
     if (cls.inRegisters()) {
         // Check both banks before either offset advances.
