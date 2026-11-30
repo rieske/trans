@@ -278,6 +278,7 @@ add_executable(functionalTest
         functionalTest/SysVAbiMatrixTest.cpp
         functionalTest/EmptyTranslationUnitTest.cpp
         functionalTest/FuzzCrashRegressionTest.cpp
+        functionalTest/DifferentialFuzzTest.cpp
         )
 target_link_libraries(functionalTest PRIVATE GTest::gmock driver translation_unit scanner util parser testUtil)
 add_dependencies(functionalTest trans)
