@@ -404,14 +404,14 @@ void StackMachine::dropCallerSavedBindings() {
 
 void StackMachine::emitLoad(Value& symbol, Register& dest) {
     if (isSseFloat32(symbol)) {
-        assembly << instructionSet->movDword(memoryOperand(symbol), dest);
+        assembly << instructionSet->movDword(homeOperand(symbol, 0), dest);
         return;
     }
     if (symbol.getType() == Type::INTEGRAL) {
         loadPromoted(symbol, dest);
         return;
     }
-    assembly << instructionSet->mov(memoryOperand(symbol), dest);
+    assembly << instructionSet->mov(homeOperand(symbol, 0), dest);
 }
 
 void StackMachine::loadWithoutBinding(Value& symbol, Register& dest) {
@@ -420,7 +420,7 @@ void StackMachine::loadWithoutBinding(Value& symbol, Register& dest) {
 
 void StackMachine::emitStore(Register& source, Value& symbol) {
     if (isSseFloat32(symbol)) {
-        assembly << instructionSet->movDword(source, memoryOperand(symbol));
+        assembly << instructionSet->movDword(source, homeOperand(symbol, 0));
         return;
     }
     storeObject(source, symbol);
@@ -568,7 +568,8 @@ MemoryOperand StackMachine::memoryOperand(const Address& address, int byteOffset
     return MemoryOperand::at(base, address.offsetBytes() + byteOffset);
 }
 
-MemoryOperand StackMachine::memoryOperand(const Value& symbol, int byteOffset) const {
+MemoryOperand StackMachine::memoryOperand(Value& symbol, int byteOffset) {
+    storeInMemory(symbol);
     return memoryOperand(addressOf(symbol), byteOffset);
 }
 

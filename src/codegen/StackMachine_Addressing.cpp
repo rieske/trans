@@ -22,7 +22,6 @@ void StackMachine::scaleIntegerIntoRax(Value& index, int elementSizeBytes) {
 
 void StackMachine::materializeBaseAddress(Value& base, symbols::AddressBaseMode baseMode, Register& dest) {
     if (symbols::addressBaseUsesLea(baseMode)) {
-        storeInMemory(base);
         assembly << instructionSet->lea(memoryOperand(base), dest);
     } else if (residesInMemory(base)) {
         emitLoad(base, dest);
@@ -131,7 +130,6 @@ void StackMachine::allocaBytes(int sizeName, int resultName) {
 
 void StackMachine::addressOf(int operandName, int resultName) {
     auto& operand = resolve(operandName);
-    storeInMemory(operand);
     Register& resultRegister = get64BitRegister();
     assembly << instructionSet->lea(memoryOperand(operand), resultRegister);
     bindResult(resultRegister, resolve(resultName));

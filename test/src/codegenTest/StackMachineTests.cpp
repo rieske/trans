@@ -7,6 +7,7 @@
 #include "codegen/IrStringTable.h"
 #include "codegen/JumpCondition.h"
 
+#include <algorithm>
 #include <memory>
 #include <stdexcept>
 #include <string_view>
@@ -239,6 +240,53 @@ TEST_F(StackMachineTest, callDoesNotStoreDeadExpressionTempInCallerSaved) {
     EXPECT_THAT(assemblyCode.str(), testing::HasSubstr("call"));
     EXPECT_THAT(assemblyCode.str(), testing::Not(testing::HasSubstr("rcx")));
     EXPECT_THAT(assemblyCode.str(), testing::Not(testing::HasSubstr("ecx")));
+}
+
+TEST_F(StackMachineTest, retrieveIntoARegisterBoundValueDropsTheStaleCopy) {
+    StackMachine stackMachine { &assemblyCode, att, *registers, names };
+    stackMachine.startProcedure(testProc("proc", { v1, v2, v3 }, { }));
+    stackMachine.add(v1.id(), v2.id(), v3.id());
+    const auto holdsV3 = [&](Register* reg) { return reg->getValue() && reg->getValue()->id() == v3.id(); };
+    const auto stale = std::ranges::find_if(generalPurposeRegisters, holdsV3);
+    ASSERT_NE(stale, generalPurposeRegisters.end());
+
+    stackMachine.emit(ir::retrieve(v3.id()));
+
+    EXPECT_FALSE(holdsV3(*stale));
+}
+
+TEST_F(StackMachineTest, addressOfARegisterBoundValueWritesItBackFirst) {
+    StackMachine stackMachine { &assemblyCode, att, *registers, names };
+    stackMachine.startProcedure(testProc("proc", { v1, v2, v3 }, { }));
+    stackMachine.add(v1.id(), v2.id(), v3.id());
+    const auto holdsV3 = [&](Register* reg) { return reg->getValue() && reg->getValue()->id() == v3.id(); };
+    const auto stale = std::ranges::find_if(generalPurposeRegisters, holdsV3);
+    ASSERT_NE(stale, generalPurposeRegisters.end());
+    assemblyCode.str("");
+
+    stackMachine.emit(ir::addressOf(v3.id(), v1.id()));
+
+    const std::string code = assemblyCode.str();
+    EXPECT_NE(code.find("lea"), std::string::npos);
+    EXPECT_LT(code.find("mov"), code.find("lea"));
+    EXPECT_FALSE(holdsV3(*stale));
+}
+
+TEST_F(StackMachineTest, x87StoreIntoARegisterBoundValueDropsTheStaleCopy) {
+    StackMachine stackMachine { &assemblyCode, att, *registers, names };
+    Value a { names.intern("a"), 0, Type::FLOATING, 8 };
+    Value b { names.intern("b"), 1, Type::FLOATING, 8 };
+    Value r { names.intern("r"), 2, Type::FLOATING, 8 };
+    Value ld { names.intern("ld"), 3, Type::FLOATING, 16 };
+    stackMachine.startProcedure(testProc("proc", { a, b, r, ld }, { }));
+    stackMachine.add(a.id(), b.id(), r.id());
+    const auto holdsR = [&](Register* reg) { return reg->getValue() && reg->getValue()->id() == r.id(); };
+    const auto stale = std::ranges::find_if(generalPurposeRegisters, holdsR);
+    ASSERT_NE(stale, generalPurposeRegisters.end());
+
+    stackMachine.emit(ir::assign(ld.id(), r.id()));
+
+    EXPECT_FALSE(holdsR(*stale));
 }
 
 // Variadic ABI: AL must be 0 when no vector args are passed (e.g. printf with integers only)

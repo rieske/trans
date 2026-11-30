@@ -16,6 +16,7 @@ void StackMachine::procedureArgument(int argumentName) {
 }
 
 void StackMachine::leaFrameOrGlobal(Value& symbol, Register& dest, int spDelta) {
+    storeInMemory(symbol);
     assembly << instructionSet->lea(homeOperand(symbol, spDelta), dest);
 }
 
@@ -66,7 +67,7 @@ void StackMachine::loadPromotedFrom(const MemoryOperand& source, const Value& ty
 }
 
 void StackMachine::loadPromoted(Value& symbol, Register& dest) {
-    loadPromotedFrom(memoryOperand(symbol), symbol, dest);
+    loadPromotedFrom(homeOperand(symbol, 0), symbol, dest);
 }
 
 void StackMachine::loadWord(Value& symbol, int wordIndex, Register& dest, int spDelta) {
@@ -133,9 +134,6 @@ void StackMachine::copyBytes(Register& srcBase, Register& destBase, int n,
 }
 
 void StackMachine::copyFromPointer(Register& ptr, Value& dest) {
-    if (!residesInMemory(dest)) {
-        storeInMemory(dest);
-    }
     Register& destBase = get64BitRegisterExcluding(ptr);
     leaFrameOrGlobal(dest, destBase, 0);
     copyBytes(ptr, destBase, dest.getSizeInBytes());
@@ -143,9 +141,6 @@ void StackMachine::copyFromPointer(Register& ptr, Value& dest) {
 
 void StackMachine::copyToPointer(Value& src, Register& ptr, int spDelta,
         std::vector<Register*> extraExclude) {
-    if (!residesInMemory(src)) {
-        storeInMemory(src);
-    }
     extraExclude.push_back(&ptr);
     Register& srcBase = get64BitRegisterExcluding(extraExclude);
     leaFrameOrGlobal(src, srcBase, spDelta);
@@ -273,7 +268,6 @@ void StackMachine::emitCall(bool indirect, int target, int memoryReturnDest) {
 
     if (memoryReturnDest >= 0) {
         auto& dest = resolve(memoryReturnDest);
-        storeInMemory(dest);
         storeRegisterValue(*integerArgRegs[0]);
         leaFrameOrGlobal(dest, *integerArgRegs[0], 0);
     }
@@ -343,7 +337,6 @@ void StackMachine::returnFromProcedure(int returnSymbolName) {
         } else if (type::sysv::isComplexX87(cls)) {
             emitComplexX87Load(returnSymbol);
         } else if (cls.hasX87()) {
-            storeInMemory(returnSymbol);
             assembly << instructionSet->loadX87(memoryOperand(returnSymbol));
         }
     } else if (mainExitZero_) {
@@ -385,7 +378,6 @@ void StackMachine::retrieveProcedureReturnValue(int returnSymbolName, bool memor
         return;
     }
     if (cls.hasX87()) {
-        storeInMemory(returnSymbol);
         assembly << instructionSet->storeX87(memoryOperand(returnSymbol));
     }
 }
