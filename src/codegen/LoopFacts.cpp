@@ -13,15 +13,6 @@ LoopSnap analyzeLoops(const Cfg& cfg) {
     return snap;
 }
 
-namespace {
-
-bool isIndirectWriteOp(Op op) {
-    return op == Op::LvalueAssign || op == Op::Call || op == Op::VaStart || op == Op::VaArg
-            || op == Op::VaCopy || op == Op::VaEnd;
-}
-
-} // namespace
-
 UseDefIndex buildUseDefIndex(const Cfg& cfg, Procedure& procedure) {
     UseDefIndex index;
     for (auto& value : procedure.frame.locals) {
@@ -33,7 +24,7 @@ UseDefIndex buildUseDefIndex(const Cfg& cfg, Procedure& procedure) {
     index.indirectWrite.assign(cfg.size(), 0);
     for (std::size_t b = 0; b < cfg.size(); ++b) {
         for (const auto& inst : cfg[b].insts) {
-            if (isIndirectWriteOp(inst.op)) {
+            if (mayWriteMemory(inst.op)) {
                 index.indirectWrite[b] = 1;
             }
             SymbolRefs refs;

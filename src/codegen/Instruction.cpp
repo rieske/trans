@@ -82,9 +82,12 @@ enum Live : unsigned {
     FMemoryReturn = 1u << 9,
 };
 
+enum class MemoryEffect { None, Reads, Writes };
+
 struct OpContract {
     InstructionClass kind;
     unsigned live;
+    MemoryEffect memory;
 };
 
 OpContract opContract(Op op) {
@@ -97,64 +100,66 @@ OpContract opContract(Op op) {
     case Op::Xor:
     case Op::Shl:
     case Op::AssignConstant:
-        return { InstructionClass::Ordinary, FArg0 | FArg1 | FResult };
+        return { InstructionClass::Ordinary, FArg0 | FArg1 | FResult, MemoryEffect::None };
     case Op::Div:
     case Op::Mod:
     case Op::Shr:
     case Op::PointerDiff:
-        return { InstructionClass::Ordinary, FArg0 | FArg1 | FResult | FImm };
+        return { InstructionClass::Ordinary, FArg0 | FArg1 | FResult | FImm, MemoryEffect::None };
     case Op::UnaryMinus:
     case Op::UnaryNot:
-        return { InstructionClass::Ordinary, FArg0 | FResult };
+        return { InstructionClass::Ordinary, FArg0 | FResult, MemoryEffect::None };
     case Op::Assign:
-        return { InstructionClass::Ordinary, FArg0 | FResult | FImm };
+        return { InstructionClass::Ordinary, FArg0 | FResult | FImm, MemoryEffect::None };
     case Op::LvalueAssign:
+    case Op::VaArg:
+        return { InstructionClass::Ordinary, FArg0 | FResult, MemoryEffect::Writes };
     case Op::Dereference:
+        return { InstructionClass::Ordinary, FArg0 | FResult, MemoryEffect::Reads };
     case Op::AddressOf:
     case Op::AssignLabelAddress:
     case Op::FunctionAddress:
     case Op::Alloca:
-    case Op::VaArg:
-        return { InstructionClass::Ordinary, FArg0 | FResult };
+        return { InstructionClass::Ordinary, FArg0 | FResult, MemoryEffect::None };
     case Op::Inc:
     case Op::Dec:
-        return { InstructionClass::Ordinary, FArg0 | FImm };
+        return { InstructionClass::Ordinary, FArg0 | FImm, MemoryEffect::None };
     case Op::Widen:
     case Op::Bswap:
     case Op::Ctz:
-        return { InstructionClass::Ordinary, FArg0 | FResult | FImm };
+        return { InstructionClass::Ordinary, FArg0 | FResult | FImm, MemoryEffect::None };
     case Op::IndexAddress:
-        return { InstructionClass::Ordinary, FArg0 | FArg1 | FResult | FImm | FBaseMode };
+        return { InstructionClass::Ordinary, FArg0 | FArg1 | FResult | FImm | FBaseMode, MemoryEffect::None };
     case Op::FieldAddress:
-        return { InstructionClass::Ordinary, FArg0 | FResult | FImm | FBaseMode };
+        return { InstructionClass::Ordinary, FArg0 | FResult | FImm | FBaseMode, MemoryEffect::None };
     case Op::CopyPart:
-        return { InstructionClass::Ordinary, FArg0 | FResult | FImm };
+        return { InstructionClass::Ordinary, FArg0 | FResult | FImm, MemoryEffect::None };
     case Op::ValueCompare:
-        return { InstructionClass::Ordinary, FArg0 | FArg1 | FImm };
+        return { InstructionClass::Ordinary, FArg0 | FArg1 | FImm, MemoryEffect::None };
     case Op::PointerOffset:
-        return { InstructionClass::Ordinary, FArg0 | FArg1 | FResult | FImm | FPointerSubtract };
+        return { InstructionClass::Ordinary, FArg0 | FArg1 | FResult | FImm | FPointerSubtract, MemoryEffect::None };
     case Op::PointerAdd:
-        return { InstructionClass::Ordinary, FArg0 | FResult | FImm };
+        return { InstructionClass::Ordinary, FArg0 | FResult | FImm, MemoryEffect::None };
     case Op::ZeroCompare:
     case Op::Argument:
-        return { InstructionClass::Ordinary, FArg0 };
+        return { InstructionClass::Ordinary, FArg0, MemoryEffect::None };
     case Op::Label:
-        return { InstructionClass::Label, FArg0 };
+        return { InstructionClass::Label, FArg0, MemoryEffect::None };
     case Op::Jump:
-        return { InstructionClass::Terminator, FArg0 | FCond | FImm };
+        return { InstructionClass::Terminator, FArg0 | FCond | FImm, MemoryEffect::None };
     case Op::Return:
-        return { InstructionClass::Terminator, FArg0 };
+        return { InstructionClass::Terminator, FArg0, MemoryEffect::None };
     case Op::Call:
-        return { InstructionClass::Ordinary, FArg0 | FCallIndirect | FMemoryReturnDest };
+        return { InstructionClass::Ordinary, FArg0 | FCallIndirect | FMemoryReturnDest, MemoryEffect::Writes };
     case Op::Retrieve:
-        return { InstructionClass::Ordinary, FResult | FMemoryReturn };
+        return { InstructionClass::Ordinary, FResult | FMemoryReturn, MemoryEffect::None };
     case Op::VoidReturn:
-        return { InstructionClass::Terminator, 0 };
+        return { InstructionClass::Terminator, 0, MemoryEffect::None };
     case Op::VaEnd:
-        return { InstructionClass::Ordinary, 0 };
+        return { InstructionClass::Ordinary, 0, MemoryEffect::Writes };
     case Op::VaStart:
     case Op::VaCopy:
-        return { InstructionClass::Ordinary, FArg0 | FArg1 };
+        return { InstructionClass::Ordinary, FArg0 | FArg1, MemoryEffect::Writes };
     }
     internalError("opContract: unhandled Op");
 }
@@ -174,6 +179,14 @@ InstructionClass instructionClass(Op op) {
 
 bool instructionTransfersControl(const Instruction& instruction) {
     return instructionClass(instruction.op) == InstructionClass::Terminator;
+}
+
+bool mayWriteMemory(Op op) {
+    return opContract(op).memory == MemoryEffect::Writes;
+}
+
+bool mayAccessMemory(Op op) {
+    return opContract(op).memory != MemoryEffect::None;
 }
 
 void validateInstruction(const Instruction& instruction) {

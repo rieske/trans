@@ -237,8 +237,7 @@ bool formalCanShareActual(const Procedure& callee, int formalId, int actualId,
     const auto privateValues = privateValueIds(callee);
     bool formalDefOrAddr = false;
     bool actualMentioned = false;
-    bool calleeHasLvalueAssign = false;
-    bool calleeHasCall = false;
+    bool calleeMayWriteMemory = false;
     bool calleeHasExternalDef = false;
     bool calleeHasLabel = false;
     for (const auto& inst : callee.body) {
@@ -251,12 +250,7 @@ bool formalCanShareActual(const Procedure& callee, int formalId, int actualId,
         if (privateValues.count(actualId) == 0 && idMentioned(refs, actualId)) {
             actualMentioned = true;
         }
-        if (inst.op == Op::LvalueAssign) {
-            calleeHasLvalueAssign = true;
-        }
-        if (inst.op == Op::Call) {
-            calleeHasCall = true;
-        }
+        calleeMayWriteMemory |= mayWriteMemory(inst.op);
         if (inst.op == Op::Label) {
             calleeHasLabel = true;
         }
@@ -278,7 +272,7 @@ bool formalCanShareActual(const Procedure& callee, int formalId, int actualId,
         return false;
     }
     const bool c1 = actual && actual->isExpressionTemp() && !addressTakenIn(caller.body, actualId);
-    const bool c2 = !calleeHasLvalueAssign && !calleeHasCall && !calleeHasExternalDef;
+    const bool c2 = !calleeMayWriteMemory && !calleeHasExternalDef;
     return c1 || c2;
 }
 

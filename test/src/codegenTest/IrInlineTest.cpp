@@ -395,6 +395,17 @@ TEST(IrInline, formalCanShareActualRefusesLvalueAssignWithNamedActual) {
     EXPECT_FALSE(formalCanShareActual(callee, n("x"), n("y"), caller));
 }
 
+TEST(IrInline, formalCanShareActualRefusesCallWithNamedActual) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    Procedure caller = smallCaller(ir.strings, n);
+    Procedure callee = makeProc(ir.strings, "add1", {
+            ir::call(n("h")),
+            ir::ret(n("x")),
+    }, oneFormal(ir.strings, "x"));
+    EXPECT_FALSE(formalCanShareActual(callee, n("x"), n("y"), caller));
+}
+
 TEST(IrInline, formalCanShareActualRefusesAddressTakenCallerTemp) {
     IntermediateRepresentation ir;
     IrN n { ir.strings };
