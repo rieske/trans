@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "codegen/GlobalVariable.h"
 #include "codegen/IrStringTable.h"
 #include "codegen/JumpCondition.h"
 #include "codegen/Value.h"
@@ -114,6 +115,7 @@ struct Procedure {
 struct IntermediateRepresentation {
     IrStringTable strings;
     std::vector<Procedure> procedures;
+    std::vector<GlobalVariable> globals;
 };
 
 void internProcedureTemps(IrStringTable& strings, Procedure& procedure);

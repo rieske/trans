@@ -484,7 +484,7 @@ TEST(InstructionIr, preambleDeclaresReferencedExternsOnly) {
     std::ostringstream assembly;
     AssemblyGenerator generator { &assembly, std::make_unique<InstructionSet>(AsmSyntax::Att),
             std::make_unique<Amd64Registers>() };
-    generator.generateAssemblyCode(ir, {}, {});
+    generator.generateAssemblyCode(ir, {});
 
     const std::string code = assembly.str();
     EXPECT_THAT(code, HasSubstr(".extern printf"));
@@ -507,7 +507,8 @@ TEST(InstructionIr, referenceObjectEmitsOneExtern) {
     std::ostringstream assembly;
     AssemblyGenerator generator { &assembly, std::make_unique<InstructionSet>(AsmSyntax::Att),
             std::make_unique<Amd64Registers>() };
-    generator.generateAssemblyCode(ir, {}, { x });
+    ir.globals = { x };
+    generator.generateAssemblyCode(ir, {});
 
     EXPECT_THAT(ir.strings.find("x"), Ne(kNoSymbol));
     EXPECT_THAT(countSubstr(assembly.str(), ".extern x\n"), Eq(1u));
@@ -533,7 +534,8 @@ TEST(InstructionIr, referenceObjectAddressEmitsOneExtern) {
     std::ostringstream assembly;
     AssemblyGenerator generator { &assembly, std::make_unique<InstructionSet>(AsmSyntax::Att),
             std::make_unique<Amd64Registers>() };
-    generator.generateAssemblyCode(ir, {}, { x, pointer });
+    ir.globals = { x, pointer };
+    generator.generateAssemblyCode(ir, {});
 
     EXPECT_THAT(countSubstr(assembly.str(), ".extern x\n"), Eq(1u));
 }
@@ -553,7 +555,8 @@ TEST(InstructionIr, stringPoolAddressIsNotExtern) {
     std::ostringstream assembly;
     AssemblyGenerator generator { &assembly, std::make_unique<InstructionSet>(AsmSyntax::Att),
             std::make_unique<Amd64Registers>() };
-    generator.generateAssemblyCode(ir, { { "L$str1", "hi" } }, { pointer });
+    ir.globals = { pointer };
+    generator.generateAssemblyCode(ir, { { "L$str1", "hi" } });
 
     const std::string code = assembly.str();
     EXPECT_THAT(code, Not(HasSubstr(".extern L$str1")));
@@ -570,7 +573,7 @@ TEST(InstructionIr, assemblyGeneratorEmitsFromDataIr) {
     std::ostringstream assembly;
     AssemblyGenerator generator { &assembly, std::make_unique<InstructionSet>(AsmSyntax::Att),
             std::make_unique<Amd64Registers>() };
-    generator.generateAssemblyCode(ir, {}, {});
+    generator.generateAssemblyCode(ir, {});
 
     const std::string code = assembly.str();
     EXPECT_THAT(code, HasSubstr("main:"));
@@ -588,7 +591,7 @@ TEST(InstructionIr, emitIsDeterministic) {
         std::ostringstream assembly;
         AssemblyGenerator generator { &assembly, std::make_unique<InstructionSet>(AsmSyntax::Att),
                 std::make_unique<Amd64Registers>() };
-        generator.generateAssemblyCode(program, {}, {});
+        generator.generateAssemblyCode(program, {});
         return assembly.str();
     };
 

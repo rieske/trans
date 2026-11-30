@@ -9,10 +9,15 @@
 #include "SymbolRefs.h"
 #include "util/ImmediateFormat.h"
 #include "util/IntegerLiteral.h"
+#include "codegen/InternalError.h"
+#include "types/ObjectAbi.h"
 
 #include <algorithm>
 #include <limits>
 #include <optional>
+#include <sstream>
+#include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -51,6 +56,97 @@ ValueIndex indexValues(const Procedure& procedure) {
 const Value* findValue(const ValueIndex& index, int id) {
     const auto it = index.find(id);
     return it == index.end() ? nullptr : it->second;
+}
+
+bool fitsWord(const Value& value) {
+    return type::object_abi::valueWords(value.getSizeInBytes()) == 1;
+}
+
+bool fitsTwoWords(const Value& value) {
+    return type::object_abi::valueWords(value.getSizeInBytes()) <= 2;
+}
+
+// Values of a word or less are interchangeable.
+bool compatible(const Value& a, const Value& b) {
+    return a.getType() == b.getType()
+            && (a.getSizeInBytes() == b.getSizeInBytes() || (fitsWord(a) && fitsWord(b)));
+}
+
+bool operandsValid(const Instruction& instruction, const Value* a, const Value* b, const Value* r) {
+    switch (instruction.op) {
+    case Op::Add:
+    case Op::Sub:
+    case Op::And:
+    case Op::Or:
+    case Op::Xor:
+        return !a || !b || !r || (compatible(*a, *b) && compatible(*a, *r));
+    case Op::Mul:
+    case Op::Div:
+    case Op::Mod:
+        return !a || !b || !r
+                || (compatible(*a, *b) && compatible(*a, *r) && (a->getType() != Type::INTEGRAL || fitsWord(*a)));
+    case Op::Shl:
+    case Op::Shr:
+        return !a || !b || !r
+                || (compatible(*a, *r) && a->getType() == Type::INTEGRAL && b->getType() == Type::INTEGRAL);
+    case Op::UnaryMinus:
+        return !a || !r || compatible(*a, *r);
+    case Op::UnaryNot:
+        return !a || !r || (compatible(*a, *r) && a->getType() == Type::INTEGRAL);
+    case Op::Inc:
+    case Op::Dec:
+        return !a || (a->getType() == Type::INTEGRAL && fitsWord(*a));
+    case Op::ValueCompare:
+        return !a || !b || compatible(*a, *b);
+    case Op::ZeroCompare:
+        return !a || a->getType() != Type::INTEGRAL || fitsTwoWords(*a);
+    case Op::Assign:
+        return !a || !r || a->getType() != Type::INTEGRAL || r->getType() != Type::INTEGRAL
+                || a->getSizeInBytes() == r->getSizeInBytes()
+                || (r->getSizeInBytes() > a->getSizeInBytes() ? fitsWord(*r) : fitsTwoWords(*a));
+    case Op::Widen:
+        return !a || !r || (fitsWord(*a) && fitsTwoWords(*r) && r->getSizeInBytes() >= a->getSizeInBytes());
+    case Op::Ctz:
+    case Op::Bswap:
+        return !a || fitsWord(*a);
+    case Op::CopyPart:
+        return !a || !r || instruction.imm + r->getSizeInBytes() <= a->getSizeInBytes();
+    case Op::Dereference:
+        return !a || a->getSizeInBytes() == type::object_abi::MACHINE_WORD_SIZE;
+    case Op::LvalueAssign:
+    case Op::AddressOf:
+    case Op::FunctionAddress:
+    case Op::AssignLabelAddress:
+    case Op::IndexAddress:
+    case Op::FieldAddress:
+    case Op::PointerOffset:
+    case Op::PointerAdd:
+    case Op::PointerDiff:
+    case Op::Alloca:
+        return !r || r->getSizeInBytes() == type::object_abi::MACHINE_WORD_SIZE;
+    case Op::AssignConstant:
+    case Op::VaArg:
+    case Op::Argument:
+    case Op::Label:
+    case Op::Jump:
+    case Op::Return:
+    case Op::Call:
+    case Op::Retrieve:
+    case Op::VoidReturn:
+    case Op::VaStart:
+    case Op::VaCopy:
+    case Op::VaEnd:
+        return true;
+    }
+    internalError("operandsValid: unhandled Op");
+}
+
+std::string shape(const Value* value) {
+    if (!value) {
+        return "-";
+    }
+    const char* kind = value->getType() == Type::INTEGRAL ? "int" : value->getType() == Type::FLOATING ? "float" : "complex";
+    return std::string(kind) + std::to_string(value->getSizeInBytes());
 }
 
 bool isFoldableInteger(const Value* value) {
@@ -1794,9 +1890,41 @@ void reuseAssignConstants(Procedure& procedure, IrStringTable& strings) {
     }
 }
 
+void validateOperands(const IntermediateRepresentation& ir, std::string_view stage) {
+    std::unordered_map<int, Value> globals;
+    for (const auto& global : ir.globals) {
+        if (const int id = ir.strings.find(global.name); id != kNoSymbol) {
+            globals.emplace(id, global.toValue(ir.strings));
+        }
+    }
+    for (const auto& procedure : ir.procedures) {
+        const ValueIndex locals = indexValues(procedure);
+        const auto find = [&](int id) -> const Value* {
+            if (const Value* local = findValue(locals, id)) {
+                return local;
+            }
+            const auto global = globals.find(id);
+            return global == globals.end() ? nullptr : &global->second;
+        };
+        for (const auto& instruction : procedure.body) {
+            const Value* a = find(instruction.arg0);
+            const Value* b = find(instruction.arg1);
+            const Value* r = find(instruction.result);
+            if (!operandsValid(instruction, a, b, r)) {
+                std::ostringstream text;
+                text << "IR operands do not fit after " << stage << " (" << shape(a) << ", " << shape(b) << " -> "
+                     << shape(r) << "):";
+                print(text, instruction, ir.strings);
+                internalError(text.str());
+            }
+        }
+    }
+}
+
 } // namespace
 
 IntermediateRepresentation runIrPasses(IntermediateRepresentation ir, int optLevel) {
+    validateOperands(ir, "generation");
     ir = sealProcedures(std::move(ir));
     ir = applyCfgPasses(std::move(ir), optLevel);
     if (optLevel >= 1) {
@@ -1804,7 +1932,11 @@ IntermediateRepresentation runIrPasses(IntermediateRepresentation ir, int optLev
         for (int i : stats.dirtyCallers) {
             applyCfgPasses(ir.procedures[static_cast<std::size_t>(i)], optLevel);
         }
+        if (!stats.dirtyCallers.empty()) {
+            validateOperands(ir, "inlining");
+        }
         auto foldToFixpoint = [&]() {
+            bool folded = false;
             for (int iter = 0; iter < 8; ++iter) {
                 bool changed = false;
                 for (auto& procedure : ir.procedures) {
@@ -1814,21 +1946,30 @@ IntermediateRepresentation runIrPasses(IntermediateRepresentation ir, int optLev
                     }
                     changed = changed || one.changed;
                 }
+                folded = folded || changed;
                 if (!changed) {
                     break;
                 }
+            }
+            if (folded) {
+                validateOperands(ir, "constant folding");
             }
         };
         foldToFixpoint();
         for (auto& procedure : ir.procedures) {
             eliminateDeadTemps(procedure);
         }
+        bool loopsChanged = false;
         for (auto& procedure : ir.procedures) {
             const LicmStats licm = hoistLoopInvariants(procedure, ir.strings);
             const StrengthReduceStats sr = strengthReduce(procedure, ir.strings);
             if (licm.inserted != 0 || licm.hoisted != 0 || sr.reduced != 0 || sr.inserted != 0) {
                 applyCfgPasses(procedure, optLevel);
+                loopsChanged = true;
             }
+        }
+        if (loopsChanged) {
+            validateOperands(ir, "loop optimizations");
         }
         foldToFixpoint();
         for (auto& procedure : ir.procedures) {
@@ -1836,11 +1977,13 @@ IntermediateRepresentation runIrPasses(IntermediateRepresentation ir, int optLev
             valueNumber(procedure);
             copyPropagate(procedure);
         }
+        validateOperands(ir, "value numbering");
         foldToFixpoint();
         for (auto& procedure : ir.procedures) {
             forwardLocalLoads(procedure);
             eliminateDeadTemps(procedure);
         }
+        validateOperands(ir, "load forwarding");
     }
     return ir;
 }

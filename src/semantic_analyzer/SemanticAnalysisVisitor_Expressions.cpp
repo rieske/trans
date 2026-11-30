@@ -465,7 +465,7 @@ void SemanticAnalysisVisitor::visit(ast::TypeCast& expression) {
     expression.visitOperand(*this);
     const bool targetKnown = expression.getTypeSpecifier().hasType();
     if (targetKnown && !expression.getTypeSpecifier().getType().isVoid()) {
-        checkScalarValue(*expression.getOperandExpression());
+        requireScalarValue(*expression.getOperandExpression());
     }
     if (!expression.hasOperandSymbol(annotations()) || !targetKnown) {
         return;
@@ -481,8 +481,6 @@ void SemanticAnalysisVisitor::visit(ast::TypeCast& expression) {
         return;
     }
 
-    // Operand may be an array object or a dual-type multi-dim row (value already a pointer).
-    // Codegen materializes AddressOf only when the value type is still an array.
     setAnalyzedType(expression, target, symbolTable, annotations());
 }
 

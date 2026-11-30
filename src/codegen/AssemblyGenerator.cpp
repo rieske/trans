@@ -2,14 +2,14 @@
 
 #include <set>
 #include <variant>
+#include <vector>
 
 namespace codegen {
 
 namespace {
 
 std::vector<std::string> collectExternalSymbols(const IntermediateRepresentation& ir,
-        const std::map<std::string, std::string>& constants,
-        const std::vector<GlobalVariable>& globalVariables) {
+        const std::map<std::string, std::string>& constants) {
     std::set<std::string> defined;
     std::set<std::string> referenced;
     for (const auto& constant : constants) {
@@ -25,7 +25,7 @@ std::vector<std::string> collectExternalSymbols(const IntermediateRepresentation
             }
         }
     }
-    for (const auto& global : globalVariables) {
+    for (const auto& global : ir.globals) {
         if (global.emission == ObjectEmission::Reference) {
             referenced.insert(global.name);
         } else {
@@ -57,16 +57,14 @@ AssemblyGenerator::AssemblyGenerator(std::ostream* out, std::unique_ptr<Instruct
 }
 
 void AssemblyGenerator::generateAssemblyCode(IntermediateRepresentation& ir,
-        const std::map<std::string, std::string>& constants,
-        const std::vector<GlobalVariable>& globalVariables, int optLevel)
+        const std::map<std::string, std::string>& constants, int optLevel)
 {
-    for (const auto& global : globalVariables) {
+    for (const auto& global : ir.globals) {
         ir.strings.intern(global.name);
     }
     stackMachine = std::make_unique<StackMachine>(out_, *instructions_, *registers_, ir.strings);
     stackMachine->setOptLevel(optLevel);
-    stackMachine->generatePreamble(constants, globalVariables,
-            collectExternalSymbols(ir, constants, globalVariables));
+    stackMachine->generatePreamble(constants, ir.globals, collectExternalSymbols(ir, constants));
     for (const auto& procedure : ir.procedures) {
         stackMachine->registerDefinedProcedure(procedure.name);
     }

@@ -1,6 +1,7 @@
 #include "gtest/gtest.h"
 #include "gmock/gmock.h"
 
+#include "codegen/GlobalVariable.h"
 #include "codegen/Instruction.h"
 #include "codegen/IrBuilders.h"
 #include "codegen/IrPasses.h"
@@ -8,6 +9,7 @@
 
 #include <initializer_list>
 #include <iterator>
+#include <stdexcept>
 #include <string_view>
 
 #include "codegen/IrStringTable.h"
@@ -2653,6 +2655,208 @@ TEST(IrPasses, runIrPasses_keepsAddWhenJumpOnlyEdgesDisagree) {
             "\tt4 := x + y\n"
             "\tRETURN t4\n"
             "ENDPROC f\n"));
+}
+
+TEST(IrOperands, binaryOperandsOfDifferentSizesAreInvalid) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    ir.procedures.push_back(makeProc(ir.strings, "f", { ir::add(n("a"), n("w"), n("r")) }, ProcedureFrame {
+            { integral(ir.strings, "a", 8), integral(ir.strings, "w", 16), integral(ir.strings, "r", 16) }, {} }));
+
+    EXPECT_THAT([&] { runIrPasses(std::move(ir), 0); },
+            ThrowsMessage<std::logic_error>(HasSubstr("after generation")));
+}
+
+TEST(IrOperands, compareOfDifferentSizesIsInvalid) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    ir.procedures.push_back(makeProc(ir.strings, "f", { ir::valueCompare(n("w"), n("i")) }, ProcedureFrame {
+            { integral(ir.strings, "w", 16), integral(ir.strings, "i") }, {} }));
+
+    EXPECT_THROW(runIrPasses(std::move(ir), 0), std::logic_error);
+}
+
+TEST(IrOperands, integerAssignMustNotWidenPastAWord) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    ir.procedures.push_back(makeProc(ir.strings, "f", { ir::assign(n("p"), n("w")) }, ProcedureFrame {
+            { integral(ir.strings, "p", 8), integral(ir.strings, "w", 16) }, {} }));
+
+    EXPECT_THROW(runIrPasses(std::move(ir), 0), std::logic_error);
+}
+
+TEST(IrOperands, addressResultMustBeEightBytes) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    ir.procedures.push_back(makeProc(ir.strings, "f", { ir::addressOf(n("arr"), n("w")) }, ProcedureFrame {
+            { integral(ir.strings, "arr"), integral(ir.strings, "w", 16) }, {} }));
+
+    EXPECT_THROW(runIrPasses(std::move(ir), 0), std::logic_error);
+}
+
+TEST(IrOperands, unaryNotOfComplexIsInvalid) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    ir.procedures.push_back(makeProc(ir.strings, "f", { ir::unaryNot(n("z"), n("r")) }, ProcedureFrame {
+            { codegen::Value { n("z"), 0, Type::COMPLEX, 16 }, codegen::Value { n("r"), 0, Type::COMPLEX, 16 } },
+            {} }));
+
+    EXPECT_THROW(runIrPasses(std::move(ir), 0), std::logic_error);
+}
+
+TEST(IrOperands, assignFromAggregateToNarrowerValueIsInvalid) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    ir.procedures.push_back(makeProc(ir.strings, "f", { ir::assign(n("arr"), n("b")) }, ProcedureFrame {
+            { integral(ir.strings, "arr", 64), integral(ir.strings, "b", 1) }, {} }));
+
+    EXPECT_THROW(runIrPasses(std::move(ir), 0), std::logic_error);
+}
+
+TEST(IrOperands, int128MultiplyIsInvalid) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    ir.procedures.push_back(makeProc(ir.strings, "f", { ir::mul(n("a"), n("b"), n("r")) },
+            ints(ir.strings, { "a", "b", "r" }, 16)));
+
+    EXPECT_THROW(runIrPasses(std::move(ir), 0), std::logic_error);
+}
+
+TEST(IrOperands, int128IncrementIsInvalid) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    ir.procedures.push_back(makeProc(ir.strings, "f", { ir::inc(n("w")) }, ints(ir.strings, { "w" }, 16)));
+
+    EXPECT_THROW(runIrPasses(std::move(ir), 0), std::logic_error);
+}
+
+TEST(IrOperands, zeroCompareWiderThanTwoWordsIsInvalid) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    ir.procedures.push_back(makeProc(ir.strings, "f", { ir::zeroCompare(n("arr")) },
+            ints(ir.strings, { "arr" }, 32)));
+
+    EXPECT_THROW(runIrPasses(std::move(ir), 0), std::logic_error);
+}
+
+TEST(IrOperands, widenGrowsAWordToAtMostTwoWords) {
+    const auto widen = [](int from, int to) {
+        IntermediateRepresentation ir;
+        IrN n { ir.strings };
+        ir.procedures.push_back(makeProc(ir.strings, "f", { ir::widen(n("a"), n("r"), true) }, ProcedureFrame {
+                { integral(ir.strings, "a", from), integral(ir.strings, "r", to) }, {} }));
+        runIrPasses(std::move(ir), 0);
+    };
+
+    EXPECT_THROW(widen(16, 16), std::logic_error);
+    EXPECT_THROW(widen(8, 32), std::logic_error);
+    EXPECT_THROW(widen(8, 4), std::logic_error);
+    EXPECT_NO_THROW(widen(4, 16));
+}
+
+TEST(IrOperands, ctzOfInt128IsInvalid) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    ir.procedures.push_back(makeProc(ir.strings, "f", { ir::ctz(n("w"), n("r"), 16) }, ProcedureFrame {
+            { integral(ir.strings, "w", 16), integral(ir.strings, "r") }, {} }));
+
+    EXPECT_THROW(runIrPasses(std::move(ir), 0), std::logic_error);
+}
+
+TEST(IrOperands, bswapOfInt128IsInvalid) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    ir.procedures.push_back(makeProc(ir.strings, "f", { ir::bswap(n("w"), n("r"), 16) },
+            ints(ir.strings, { "w", "r" }, 16)));
+
+    EXPECT_THROW(runIrPasses(std::move(ir), 0), std::logic_error);
+}
+
+TEST(IrOperands, copyPartOutsideItsSourceIsInvalid) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    ir.procedures.push_back(makeProc(ir.strings, "f", { ir::copyPart(n("z"), n("im"), 12) }, ProcedureFrame {
+            { codegen::Value { n("z"), 0, Type::COMPLEX, 16 }, floating(ir.strings, "im") }, {} }));
+
+    EXPECT_THROW(runIrPasses(std::move(ir), 0), std::logic_error);
+}
+
+TEST(IrOperands, loadThroughNarrowPointerIsInvalid) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    ir.procedures.push_back(makeProc(ir.strings, "f", { ir::dereference(n("p"), n("v")) }, ProcedureFrame {
+            { integral(ir.strings, "p"), integral(ir.strings, "v", 8) }, {} }));
+
+    EXPECT_THROW(runIrPasses(std::move(ir), 0), std::logic_error);
+}
+
+TEST(IrOperands, storeThroughNarrowPointerIsInvalid) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    ir.procedures.push_back(makeProc(ir.strings, "f", { ir::lvalueAssign(n("v"), n("p")) }, ProcedureFrame {
+            { integral(ir.strings, "p"), integral(ir.strings, "v", 8) }, {} }));
+
+    EXPECT_THROW(runIrPasses(std::move(ir), 0), std::logic_error);
+}
+
+TEST(IrOperands, globalOperandsAreChecked) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    ir.procedures.push_back(makeProc(ir.strings, "f", { ir::assign(n("p"), n("w")) }, ints(ir.strings, { "p" }, 8)));
+    GlobalVariable w;
+    w.name = "w";
+    w.sizeInBytes = 16;
+    ir.globals.push_back(w);
+
+    EXPECT_THROW(runIrPasses(std::move(ir), 0), std::logic_error);
+}
+
+TEST(IrOperands, wellFormedOperandsAreValid) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    ProcedureFrame frame = ints(ir.strings, { "a", "b", "c", "p" }, 8);
+    frame.locals.push_back(integral(ir.strings, "i"));
+    frame.locals.push_back(integral(ir.strings, "w", 16));
+    frame.locals.push_back(integral(ir.strings, "w2", 16));
+    frame.locals.push_back(integral(ir.strings, "arr", 64));
+    frame.locals.push_back(integral(ir.strings, "arr2", 64));
+    frame.locals.push_back(floating(ir.strings, "d"));
+    frame.locals.push_back(floating(ir.strings, "ld", 16));
+    ir.procedures.push_back(makeProc(ir.strings, "f", {
+            ir::add(n("a"), n("b"), n("c")),
+            ir::assign(n("w"), n("c")),
+            ir::assign(n("i"), n("d")),
+            ir::assign(n("d"), n("ld")),
+            ir::assign(n("ld"), n("i")),
+            ir::add(n("ld"), n("ld"), n("ld")),
+            ir::shl(n("w"), n("i"), n("w2")),
+            ir::widen(n("c"), n("w"), true),
+            ir::indexAddress(n("arr"), n("w"), 4, n("p"), symbols::AddressBaseMode::LeaObject),
+            ir::assign(n("arr"), n("arr2")),
+            ir::valueCompare(n("w"), n("w2")),
+            ir::unaryNot(n("c"), n("a")),
+            ir::addressOf(n("arr"), n("p")),
+            ir::assign(n("global"), n("c")),
+            ir::shr(n("i"), n("c"), n("a")),
+            ir::valueCompare(n("p"), n("i")),
+            ir::assign(n("i"), n("c")),
+            ir::mul(n("a"), n("b"), n("c")),
+            ir::div(n("ld"), n("ld"), n("ld")),
+            ir::inc(n("c")),
+            ir::zeroCompare(n("w")),
+            ir::zeroCompare(n("ld")),
+            ir::ctz(n("c"), n("i"), 8),
+            ir::bswap(n("i"), n("i"), 4),
+            ir::copyPart(n("w"), n("c"), 8),
+            ir::dereference(n("p"), n("w")),
+            ir::lvalueAssign(n("w"), n("p")),
+    }, std::move(frame)));
+    GlobalVariable global;
+    global.name = "global";
+    global.sizeInBytes = 8;
+    ir.globals.push_back(global);
+
+    EXPECT_NO_THROW(runIrPasses(std::move(ir), 0));
 }
 
 } // namespace

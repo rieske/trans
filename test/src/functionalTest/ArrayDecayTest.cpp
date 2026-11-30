@@ -124,6 +124,28 @@ TEST(Compiler, returnFileScopeArrayAsPointer) {
     program.runAndExpect("1 2");
 }
 
+TEST(Compiler, castArrayToIntegerConvertsItsAddress) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        int g[4];
+        int main() {
+            int n = 4;
+            int a[4];
+            int v[n];
+            int m[2][3];
+            int i = (int)a == (int)(long)&a[0];
+            long l = (long)g == (long)&g[0];
+            _Bool b = (_Bool)a;
+            _Bool c = (_Bool)g;
+            long vla = (long)v == (long)&v[0];
+            long row = (long)m[1] == (long)&m[1][0];
+            printf("%d %d %d %d %d %d", i, (int)l, b, c, (int)vla, (int)row);
+            return 0;
+        }
+    )prg"};
+    program.compile();
+    program.runAndExpect("1 1 1 1 1 1");
+}
+
 TEST(Compiler, passArrayToPointerParameter) {
     SourceProgram program{R"prg(int printf(const char *, ...);
         int first(int *p) {
