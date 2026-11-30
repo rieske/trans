@@ -6,6 +6,7 @@
 #include "codegen/IrBuilders.h"
 #include "codegen/IrPasses.h"
 #include "codegen/Value.h"
+#include "types/SysVClassify.h"
 
 #include <initializer_list>
 #include <iterator>
@@ -1041,6 +1042,197 @@ TEST(IrPasses, runIrPasses_atO1FoldsThenDropsDeadTemps) {
             "\tRETURN t3\n"
             "ENDPROC f\n"));
     EXPECT_EQ(ir.procedures.front().frame.locals.size(), 1u);
+}
+
+GlobalVariable globalInt(std::string name) {
+    GlobalVariable global;
+    global.name = std::move(name);
+    global.sizeInBytes = 4;
+    global.classification = type::sysv::integerScalar(4);
+    return global;
+}
+
+TEST(IrPasses, coalesceCopies_computesIntoTheCopyDestination) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    ProcedureFrame frame = exprTemps(ir.strings, { "t1" });
+    frame.locals.push_back(integral(ir.strings, "a"));
+    frame.locals.push_back(integral(ir.strings, "x"));
+    ir.procedures.push_back(makeProc(ir.strings, "f", {
+            ir::mul(n("a"), n("a"), n("t1")),
+            ir::assign(n("t1"), n("x")),
+            ir::ret(n("x")),
+    }, std::move(frame)));
+
+    coalesceCopies(ir);
+
+    EXPECT_THAT(toString(ir), StrEq(
+            "PROC f\n"
+            "\tx := a * a\n"
+            "\tRETURN x\n"
+            "ENDPROC f\n"));
+}
+
+TEST(IrPasses, coalesceCopies_updatesAGlobalInPlace) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    ir.procedures.push_back(makeProc(ir.strings, "f", {
+            ir::assign(n("g"), n("t1")),
+            ir::inc(n("t1")),
+            ir::assign(n("t1"), n("g")),
+            ir::voidReturn(),
+    }, exprTemps(ir.strings, { "t1" })));
+    ir.globals.push_back(globalInt("g"));
+
+    coalesceCopies(ir);
+
+    EXPECT_THAT(toString(ir), StrEq(
+            "PROC f\n"
+            "\tINC g\n"
+            "\tRETURN\n"
+            "ENDPROC f\n"));
+}
+
+TEST(IrPasses, coalesceCopies_mergesACopiedLoadedValue) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    ProcedureFrame frame = exprTemps(ir.strings, { "t0", "t1" });
+    frame.locals.push_back(integral(ir.strings, "p", 8));
+    ir.procedures.push_back(makeProc(ir.strings, "f", {
+            ir::dereference(n("p"), n("t0")),
+            ir::assign(n("t0"), n("t1")),
+            ir::inc(n("t1")),
+            ir::lvalueAssign(n("t1"), n("p")),
+            ir::voidReturn(),
+    }, std::move(frame)));
+
+    coalesceCopies(ir);
+
+    EXPECT_THAT(toString(ir), StrEq(
+            "PROC f\n"
+            "\tt1 := *p\n"
+            "\tINC t1\n"
+            "\t*p := t1\n"
+            "\tRETURN\n"
+            "ENDPROC f\n"));
+}
+
+TEST(IrPasses, coalesceCopies_keepsATempUsedAfterTheCopy) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    ProcedureFrame frame = exprTemps(ir.strings, { "t1", "t2" });
+    frame.locals.push_back(integral(ir.strings, "x"));
+    ir.procedures.push_back(makeProc(ir.strings, "f", {
+            ir::assignConstant(n("5"), n("t1")),
+            ir::assign(n("t1"), n("x")),
+            ir::call(n("h")),
+            ir::add(n("t1"), n("x"), n("t2")),
+            ir::ret(n("t2")),
+    }, std::move(frame)));
+    const std::string before = toString(ir);
+
+    coalesceCopies(ir);
+
+    EXPECT_THAT(toString(ir), StrEq(before));
+}
+
+TEST(IrPasses, coalesceCopies_keepsWhenTheDestinationIsReadInBetween) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    ProcedureFrame frame = exprTemps(ir.strings, { "t1", "t2", "t3" });
+    frame.locals.push_back(integral(ir.strings, "a"));
+    frame.locals.push_back(integral(ir.strings, "x"));
+    ir.procedures.push_back(makeProc(ir.strings, "f", {
+            ir::add(n("a"), n("a"), n("t1")),
+            ir::add(n("x"), n("a"), n("t2")),
+            ir::assign(n("t1"), n("x")),
+            ir::add(n("t2"), n("x"), n("t3")),
+            ir::ret(n("t3")),
+    }, std::move(frame)));
+    const std::string before = toString(ir);
+
+    coalesceCopies(ir);
+
+    EXPECT_THAT(toString(ir), StrEq(before));
+}
+
+TEST(IrPasses, coalesceCopies_keepsAGlobalAcrossACallOrAStoreThroughAPointer) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    ir.procedures.push_back(makeProc(ir.strings, "f", {
+            ir::assign(n("g"), n("t1")),
+            ir::inc(n("t1")),
+            ir::call(n("h")),
+            ir::assign(n("t1"), n("g")),
+            ir::voidReturn(),
+    }, exprTemps(ir.strings, { "t1" })));
+    ProcedureFrame frame = exprTemps(ir.strings, { "t2" });
+    frame.locals.push_back(integral(ir.strings, "q", 8));
+    frame.locals.push_back(integral(ir.strings, "a"));
+    ir.procedures.push_back(makeProc(ir.strings, "k", {
+            ir::assign(n("g"), n("t2")),
+            ir::inc(n("t2")),
+            ir::lvalueAssign(n("a"), n("q")),
+            ir::assign(n("t2"), n("g")),
+            ir::voidReturn(),
+    }, std::move(frame)));
+    ir.globals.push_back(globalInt("g"));
+    const std::string before = toString(ir);
+
+    coalesceCopies(ir);
+
+    EXPECT_THAT(toString(ir), StrEq(before));
+}
+
+TEST(IrPasses, coalesceCopies_keepsConversionsAndVolatileDestinations) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    ProcedureFrame frame = exprTemps(ir.strings, { "t1", "t2" });
+    frame.locals.push_back(integral(ir.strings, "a"));
+    frame.locals.push_back(integral(ir.strings, "c", 1));
+    frame.locals.push_back(integral(ir.strings, "v"));
+    frame.locals.back().markVolatile();
+    ir.procedures.push_back(makeProc(ir.strings, "f", {
+            ir::add(n("a"), n("a"), n("t1")),
+            ir::assign(n("t1"), n("c")),
+            ir::add(n("a"), n("a"), n("t2")),
+            ir::assign(n("t2"), n("v")),
+            ir::voidReturn(),
+    }, std::move(frame)));
+    const std::string before = toString(ir);
+
+    coalesceCopies(ir);
+
+    EXPECT_THAT(toString(ir), StrEq(before));
+}
+
+TEST(IrPasses, coalesceCopies_keepsACallResultBoundForAGlobal) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    ProcedureFrame frame = exprTemps(ir.strings, { "t1", "t2" });
+    frame.locals.push_back(integral(ir.strings, "x"));
+    ir.procedures.push_back(makeProc(ir.strings, "f", {
+            ir::call(n("h")),
+            ir::retrieve(n("t1")),
+            ir::assign(n("t1"), n("g")),
+            ir::call(n("h")),
+            ir::retrieve(n("t2")),
+            ir::assign(n("t2"), n("x")),
+            ir::ret(n("x")),
+    }, std::move(frame)));
+    ir.globals.push_back(globalInt("g"));
+
+    coalesceCopies(ir);
+
+    EXPECT_THAT(toString(ir), StrEq(
+            "PROC f\n"
+            "\tCALL h\n"
+            "\tRETRIEVE t1\n"
+            "\tg := t1\n"
+            "\tCALL h\n"
+            "\tRETRIEVE x\n"
+            "\tRETURN x\n"
+            "ENDPROC f\n"));
 }
 
 TEST(IrPasses, copyPropagate_rewritesTempCopyIntoAdd) {
@@ -2408,7 +2600,7 @@ TEST(IrPasses, runIrPasses_keepsAddWhenJoinEdgeDefsOperand) {
     ir = runIrPasses(std::move(ir), 1);
 
     EXPECT_THAT(toString(ir), HasSubstr("\ta := k\n"));
-    EXPECT_THAT(toString(ir), HasSubstr("\tt2 := a + b\n"));
+    EXPECT_THAT(toString(ir), HasSubstr("\ty := a + b\n"));
 }
 
 TEST(IrPasses, runIrPasses_keepsAddWhenJoinEdgeMissesAdd) {
@@ -2438,8 +2630,8 @@ TEST(IrPasses, runIrPasses_keepsAddWhenJoinEdgeMissesAdd) {
 
     ir = runIrPasses(std::move(ir), 1);
 
-    EXPECT_THAT(toString(ir), HasSubstr("\tt1 := a + b\n"));
-    EXPECT_THAT(toString(ir), HasSubstr("\tt2 := a + b\n"));
+    EXPECT_THAT(toString(ir), HasSubstr("\tx := a + b\n"));
+    EXPECT_THAT(toString(ir), HasSubstr("\ty := a + b\n"));
 }
 
 TEST(IrPasses, runIrPasses_keepsAddWhenJoinEdgeCalls) {
@@ -2465,7 +2657,7 @@ TEST(IrPasses, runIrPasses_keepsAddWhenJoinEdgeCalls) {
     ir = runIrPasses(std::move(ir), 1);
 
     EXPECT_THAT(toString(ir), HasSubstr("\tCALL g\n"));
-    EXPECT_THAT(toString(ir), HasSubstr("\tt2 := a + b\n"));
+    EXPECT_THAT(toString(ir), HasSubstr("\ty := a + b\n"));
 }
 
 TEST(IrPasses, runIrPasses_keepsAddWhenJoinEdgesDisagree) {
@@ -2493,9 +2685,9 @@ TEST(IrPasses, runIrPasses_keepsAddWhenJoinEdgesDisagree) {
 
     ir = runIrPasses(std::move(ir), 1);
 
-    EXPECT_THAT(toString(ir), HasSubstr("\tt1 := a + b\n"));
-    EXPECT_THAT(toString(ir), HasSubstr("\tt2 := a + b\n"));
-    EXPECT_THAT(toString(ir), HasSubstr("\tt3 := a + b\n"));
+    EXPECT_THAT(toString(ir), HasSubstr("\tJE L\n\tx := a + b\n"));
+    EXPECT_THAT(toString(ir), HasSubstr("L:\n\tx := a + b\n"));
+    EXPECT_THAT(toString(ir), HasSubstr("join:\n\ty := a + b\n"));
 }
 
 TEST(IrPasses, runIrPasses_keepsAddAtThreePredJoin) {
@@ -2529,7 +2721,7 @@ TEST(IrPasses, runIrPasses_keepsAddAtThreePredJoin) {
 
     ir = runIrPasses(std::move(ir), 1);
 
-    EXPECT_THAT(toString(ir), HasSubstr("\tt2 := a + b\n"));
+    EXPECT_THAT(toString(ir), HasSubstr("\ty := a + b\n"));
 }
 
 TEST(IrPasses, runIrPasses_keepsAddAcrossBackedge) {
@@ -2555,7 +2747,7 @@ TEST(IrPasses, runIrPasses_keepsAddAcrossBackedge) {
 
     ir = runIrPasses(std::move(ir), 1);
 
-    EXPECT_THAT(toString(ir), HasSubstr("\tt2 := a + b\n"));
+    EXPECT_THAT(toString(ir), HasSubstr("\ty := a + b\n"));
 }
 
 TEST(IrPasses, runIrPasses_reusesAddAcrossJumpOnlyJoin) {
@@ -2640,18 +2832,15 @@ TEST(IrPasses, runIrPasses_keepsAddWhenJumpOnlyEdgesDisagree) {
             "PROC f\n"
             "\tJE other\n"
             "\tJE right\n"
-            "\tt1 := a + b\n"
-            "\tx := t1\n"
+            "\tx := a + b\n"
             "\tGOTO join\n"
             "right:\n"
-            "\tt2 := a + b\n"
-            "\tx := t2\n"
+            "\tx := a + b\n"
             "\tGOTO join\n"
             "other:\n"
             "\tRETURN a\n"
             "join:\n"
-            "\tt3 := a + b\n"
-            "\ty := t3\n"
+            "\ty := a + b\n"
             "\tt4 := x + y\n"
             "\tRETURN t4\n"
             "ENDPROC f\n"));

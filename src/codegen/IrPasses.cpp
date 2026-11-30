@@ -58,6 +58,11 @@ const Value* findValue(const ValueIndex& index, int id) {
     return it == index.end() ? nullptr : it->second;
 }
 
+bool sameShape(const Value& a, const Value& b) {
+    return a.getType() == b.getType() && a.getSizeInBytes() == b.getSizeInBytes()
+            && a.getClassification().gprExtend == b.getClassification().gprExtend;
+}
+
 bool fitsWord(const Value& value) {
     return type::object_abi::valueWords(value.getSizeInBytes()) == 1;
 }
@@ -1112,10 +1117,7 @@ bool isEligibleCopy(const Instruction& inst, const ValueIndex& values,
     }
     const Value* src = findValue(values, inst.arg0);
     const Value* dest = findValue(values, inst.result);
-    return src && dest && src->isExpressionTemp() && dest->isExpressionTemp()
-            && src->getType() == dest->getType()
-            && src->getSizeInBytes() == dest->getSizeInBytes()
-            && src->getClassification().gprExtend == dest->getClassification().gprExtend;
+    return src && dest && src->isExpressionTemp() && dest->isExpressionTemp() && sameShape(*src, *dest);
 }
 
 } // namespace
@@ -1890,13 +1892,18 @@ void reuseAssignConstants(Procedure& procedure, IrStringTable& strings) {
     }
 }
 
-void validateOperands(const IntermediateRepresentation& ir, std::string_view stage) {
+std::unordered_map<int, Value> indexGlobals(const IntermediateRepresentation& ir) {
     std::unordered_map<int, Value> globals;
     for (const auto& global : ir.globals) {
         if (const int id = ir.strings.find(global.name); id != kNoSymbol) {
             globals.emplace(id, global.toValue(ir.strings));
         }
     }
+    return globals;
+}
+
+void validateOperands(const IntermediateRepresentation& ir, std::string_view stage) {
+    const auto globals = indexGlobals(ir);
     for (const auto& procedure : ir.procedures) {
         const ValueIndex locals = indexValues(procedure);
         const auto find = [&](int id) -> const Value* {
@@ -1921,7 +1928,150 @@ void validateOperands(const IntermediateRepresentation& ir, std::string_view sta
     }
 }
 
+bool touchesMemory(Op op) {
+    switch (op) {
+    case Op::Call:
+    case Op::Dereference:
+    case Op::LvalueAssign:
+    case Op::VaStart:
+    case Op::VaArg:
+    case Op::VaCopy:
+    case Op::VaEnd:
+        return true;
+    default:
+        return false;
+    }
+}
+
+void renameValue(Instruction& inst, int from, int to) {
+    for (int* field : { &inst.arg0, &inst.arg1, &inst.result, &inst.memoryReturnDest }) {
+        if (*field == from) {
+            *field = to;
+        }
+    }
+}
+
+void coalesceCopies(Procedure& procedure, const std::unordered_map<int, Value>& globals) {
+    auto& body = procedure.body;
+    const ValueIndex values = indexValues(procedure);
+    std::unordered_set<int> addressTaken;
+    std::unordered_map<int, std::size_t> lastRef;
+    std::vector<int> barriersBefore(body.size() + 1, 0);
+    std::vector<int> memoryOpsBefore(body.size() + 1, 0);
+    for (std::size_t k = 0; k < body.size(); ++k) {
+        SymbolRefs refs;
+        collectSymbolRefs(body[k], refs);
+        for (const SymbolIdList* ids : { &refs.uses, &refs.defs }) {
+            for (int id : *ids) {
+                lastRef[id] = k;
+            }
+        }
+        if (refs.addressOfBase != kNoSymbol) {
+            addressTaken.insert(refs.addressOfBase);
+        }
+        const bool barrier = body[k].op == Op::Label || instructionTransfersControl(body[k]);
+        barriersBefore[k + 1] = barriersBefore[k] + (barrier ? 1 : 0);
+        memoryOpsBefore[k + 1] = memoryOpsBefore[k] + (touchesMemory(body[k].op) ? 1 : 0);
+    }
+
+    std::unordered_map<int, std::size_t> firstSeen;
+    std::unordered_map<int, std::size_t> lastSeen;
+    std::unordered_set<int> coalesced;
+    std::vector<char> dropped(body.size(), 0);
+    const auto coalescible = [&](std::size_t j) -> std::optional<std::size_t> {
+        const Instruction& copy = body[j];
+        if (copy.op != Op::Assign || copy.imm != 0) {
+            return std::nullopt;
+        }
+        const int temp = copy.arg0;
+        const int dest = copy.result;
+        const Value* tempValue = findValue(values, temp);
+        if (!tempValue || !tempValue->isExpressionTemp() || tempValue->isVolatile()
+                || addressTaken.count(temp) != 0 || lastRef.at(temp) != j) {
+            return std::nullopt;
+        }
+        const auto first = firstSeen.find(temp);
+        if (first == firstSeen.end()) {
+            return std::nullopt;
+        }
+        const std::size_t i = first->second;
+        const Value* destValue = findValue(values, dest);
+        const bool global = !destValue;
+        if (global) {
+            const auto found = globals.find(dest);
+            if (found == globals.end()) {
+                return std::nullopt;
+            }
+            destValue = &found->second;
+        }
+        if (destValue->isVolatile() || !sameShape(*tempValue, *destValue)) {
+            return std::nullopt;
+        }
+        if (barriersBefore[j] != barriersBefore[i]) {
+            return std::nullopt;
+        }
+        const bool memoryVisible = global || addressTaken.count(dest) != 0;
+        if (memoryVisible && memoryOpsBefore[j] != memoryOpsBefore[i + 1]) {
+            return std::nullopt;
+        }
+        if (const auto seen = lastSeen.find(dest); seen != lastSeen.end() && seen->second > i) {
+            return std::nullopt;
+        }
+        SymbolRefs refs;
+        collectSymbolRefs(body[i], refs);
+        if (std::ranges::contains(refs.uses, temp)) {
+            return std::nullopt;
+        }
+        if (global && (body[i].op == Op::Retrieve || body[i].op == Op::VaArg)) {
+            return std::nullopt;
+        }
+        return i;
+    };
+
+    for (std::size_t j = 0; j < body.size(); ++j) {
+        if (const auto start = coalescible(j)) {
+            const int temp = body[j].arg0;
+            const int dest = body[j].result;
+            for (std::size_t k = *start; k < j; ++k) {
+                renameValue(body[k], temp, dest);
+                dropped[k] |= body[k].op == Op::Assign && body[k].imm == 0 && body[k].arg0 == body[k].result;
+            }
+            dropped[j] = 1;
+            coalesced.insert(temp);
+            auto& first = firstSeen.try_emplace(dest, *start).first->second;
+            first = std::min(first, *start);
+            lastSeen[dest] = j;
+            continue;
+        }
+        SymbolRefs refs;
+        collectSymbolRefs(body[j], refs);
+        for (const SymbolIdList* ids : { &refs.uses, &refs.defs }) {
+            for (int id : *ids) {
+                firstSeen.emplace(id, j);
+                lastSeen[id] = j;
+            }
+        }
+    }
+
+    std::vector<Instruction> kept;
+    kept.reserve(body.size());
+    for (std::size_t k = 0; k < body.size(); ++k) {
+        if (!dropped[k]) {
+            kept.push_back(body[k]);
+        }
+    }
+    body = std::move(kept);
+    std::erase_if(procedure.frame.locals, [&](const Value& local) { return coalesced.contains(local.id()); });
+}
+
 } // namespace
+
+void coalesceCopies(IntermediateRepresentation& ir) {
+    const auto globals = indexGlobals(ir);
+    for (auto& procedure : ir.procedures) {
+        coalesceCopies(procedure, globals);
+    }
+}
 
 IntermediateRepresentation runIrPasses(IntermediateRepresentation ir, int optLevel) {
     validateOperands(ir, "generation");
@@ -1984,6 +2134,8 @@ IntermediateRepresentation runIrPasses(IntermediateRepresentation ir, int optLev
             eliminateDeadTemps(procedure);
         }
         validateOperands(ir, "load forwarding");
+        coalesceCopies(ir);
+        validateOperands(ir, "copy coalescing");
     }
     return ir;
 }

@@ -476,4 +476,21 @@ TEST(Compiler, tempSlotReuseAcrossStatementsPreservesLocals) {
     program.runAndExpect("15 150 480");
 }
 
+TEST(Compiler, callResultAssignedToARegisterCachedVariable) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        unsigned long opq(unsigned long x) { return x * 3 + 1; }
+        unsigned long (*volatile op)(unsigned long) = opq;
+        int main(void) {
+            unsigned long v = op(40);
+            unsigned long k = v + 1;
+            unsigned long ub = v + 2;
+            ub = op(ub);
+            printf("%lu %lu", ub, k);
+            return 0;
+        }
+    )prg"};
+    program.compile();
+    program.runAndExpect("370 122");
+}
+
 }
