@@ -201,6 +201,9 @@ std::optional<Type> memberAccessRecordType(const Type& baseType, bool arrow);
 std::optional<Type> memberAccessResult(const Type& baseType, bool arrow,
         const std::string& memberName);
 
+// A member's type as accessed through the record: the record's qualifiers are added (C 6.5.2.3).
+Type accessedMemberType(const Type& record, const Type& memberType);
+
 // Integer promotions (C 6.3.1.1): types narrower than int convert to int.
 Type integerPromote(const Type& t);
 

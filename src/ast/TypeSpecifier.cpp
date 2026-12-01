@@ -133,14 +133,7 @@ type::Type foldConstantArrayBounds(const type::Type& t, const VlaExpressionTable
         }
         return type::array(elem, t.getArraySize());
     }();
-    std::vector<type::Qualifier> quals;
-    if (t.isConst()) {
-        quals.push_back(type::Qualifier::CONST);
-    }
-    if (t.isVolatile()) {
-        quals.push_back(type::Qualifier::VOLATILE);
-    }
-    return result.withQualifiers(quals);
+    return result.withQualifiers(t.topLevelQualifiers());
 }
 
 void TypeSpecifier::setEnumerators(std::vector<Enumerator> enumerators) {

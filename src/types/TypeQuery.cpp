@@ -265,7 +265,11 @@ std::optional<Type> memberAccessResult(const Type& baseType, bool arrow,
     if (!found) {
         return std::nullopt;
     }
-    return found->type;
+    return accessedMemberType(*record, found->type);
+}
+
+Type accessedMemberType(const Type& record, const Type& memberType) {
+    return memberType.withQualifiers(record.topLevelQualifiers());
 }
 
 std::optional<Type> conditionalResultType(const Type& trueRaw, const Type& falseRaw) {

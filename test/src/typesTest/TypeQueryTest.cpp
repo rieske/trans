@@ -241,6 +241,30 @@ TEST(TypeQuery, memberAccessResultDotAndArrow) {
     EXPECT_FALSE(type::memberAccessResult(type::array(rec, 2), false, "x").has_value());
 }
 
+TEST(TypeQuery, memberAccessResultCarriesTheRecordsQualifiers) {
+    using type::Qualifier;
+    const type::Type rec = type::structure({
+            { "x", type::signedInteger() },
+            { "cx", type::signedInteger({ Qualifier::CONST }) },
+            { "items", type::array(type::signedInteger(), 2) },
+            { "", type::structure({ { "a", type::signedInteger() } }).withQualifiers({ Qualifier::VOLATILE }) },
+    });
+    const type::Type volatileRec = rec.withQualifiers({ Qualifier::VOLATILE });
+    const auto member = [](const type::Type& base, bool arrow, const std::string& name) {
+        return type::memberAccessResult(base, arrow, name).value();
+    };
+
+    EXPECT_TRUE(member(volatileRec, false, "x").sameQualifiedType(type::signedInteger({ Qualifier::VOLATILE })));
+    EXPECT_TRUE(member(volatileRec, false, "cx").sameQualifiedType(
+            type::signedInteger({ Qualifier::CONST, Qualifier::VOLATILE })));
+    EXPECT_TRUE(member(volatileRec, false, "items").sameQualifiedType(
+            type::array(type::signedInteger({ Qualifier::VOLATILE }), 2)));
+    EXPECT_TRUE(member(type::pointer(rec.withQualifiers({ Qualifier::CONST })), true, "x").sameQualifiedType(
+            type::signedInteger({ Qualifier::CONST })));
+    EXPECT_TRUE(member(rec, false, "x").sameQualifiedType(type::signedInteger()));
+    EXPECT_TRUE(member(rec, false, "a").sameQualifiedType(type::signedInteger({ Qualifier::VOLATILE })));
+}
+
 TEST(TypeQuery, arithmeticExpressionResultForms) {
     type::Type i = type::signedInteger();
     type::Type c = type::signedCharacter();
