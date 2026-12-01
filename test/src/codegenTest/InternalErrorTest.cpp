@@ -3,7 +3,6 @@
 
 #include "codegen/InternalError.h"
 #include "codegen/Address.h"
-#include "codegen/Value.h"
 
 #include <stdexcept>
 
@@ -14,13 +13,6 @@ TEST(InternalError, requireRejectsAMissingValue) {
             testing::ThrowsMessage<std::logic_error>(
                     testing::AllOf(testing::HasSubstr("internal compiler error"),
                             testing::HasSubstr("IndexPlan for array codegen"))));
-}
-
-TEST(Value, getAssignedRegisterWithoutARegisterIsAnInternalError) {
-    const codegen::Value value { 1, 0, codegen::Type::INTEGRAL, 4 };
-
-    ASSERT_TRUE(value.isStored());
-    EXPECT_THROW(value.getAssignedRegister(), std::logic_error);
 }
 
 TEST(Address, frameAccessorsRejectAGlobalHome) {

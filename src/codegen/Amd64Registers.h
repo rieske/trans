@@ -1,11 +1,14 @@
 #ifndef AMD64REGISTERS_H_
 #define AMD64REGISTERS_H_
 
+#include <utility>
 #include <vector>
 
 #include "Register.h"
 
 namespace codegen {
+
+class Value;
 
 class Amd64Registers {
 public:
@@ -21,6 +24,11 @@ public:
     Register& getCounterRegister();
     // Caller-saved, non-arg register for indirect call targets (r10).
     Register& getIndirectCallTargetRegister();
+
+    Value* valueIn(const Register& reg) const;
+    Register* registerOf(const Value& value) const;
+    void bind(Register& reg, Value& value);
+    void unbind(const Register& reg);
 
 private:
     Register rax { "rax" };
@@ -48,6 +56,8 @@ private:
     std::vector<Register*> calleeSavedRegisters { &rbx, &r12, &r13, &r14, &r15 };
 
     std::vector<Register*> integerArgumentRegisters { &rdi, &rsi, &rdx, &rcx, &r8, &r9 };
+
+    std::vector<std::pair<Register*, Value*>> bindings;
 };
 
 } // namespace codegen

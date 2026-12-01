@@ -26,7 +26,7 @@ void StackMachine::materializeBaseAddress(Value& base, symbols::AddressBaseMode 
     } else if (residesInMemory(base)) {
         emitLoad(base, dest);
     } else {
-        assembly << instructionSet->mov(base.getAssignedRegister(), dest);
+        assembly << instructionSet->mov(cachedRegister(base), dest);
     }
 }
 
@@ -97,7 +97,7 @@ void StackMachine::fieldAddress(int baseName, int offsetBytes, int resultName,
     auto& result = resolve(resultName);
     const bool inPlace = (&base == &result) && !symbols::addressBaseUsesLea(baseMode)
             && !residesInMemory(base);
-    Register& addr = inPlace ? base.getAssignedRegister() : get64BitRegister();
+    Register& addr = inPlace ? cachedRegister(base) : get64BitRegister();
     if (!inPlace) {
         materializeBaseAddress(base, baseMode, addr);
     }
@@ -111,11 +111,11 @@ void StackMachine::allocaBytes(int sizeName, int resultName) {
     auto& size = resolve(sizeName);
     Register& sizeReg = residesInMemory(size)
             ? get64BitRegister()
-            : get64BitRegisterExcluding(size.getAssignedRegister());
+            : get64BitRegisterExcluding(cachedRegister(size));
     if (residesInMemory(size)) {
         emitLoad(size, sizeReg);
     } else {
-        assembly << instructionSet->mov(size.getAssignedRegister(), sizeReg);
+        assembly << instructionSet->mov(cachedRegister(size), sizeReg);
     }
     const int alignment = type::object_abi::STACK_ALIGNMENT;
     assembly << instructionSet->add(sizeReg, alignment - 1);

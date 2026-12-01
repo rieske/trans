@@ -8,6 +8,7 @@
 #include "codegen/JumpCondition.h"
 
 #include <algorithm>
+#include <deque>
 #include <memory>
 #include <stdexcept>
 #include <string_view>
@@ -42,6 +43,33 @@ TEST(Amd64Registers, classListsAreStored) {
     EXPECT_EQ(&regs.getIntegerArgumentRegisters(), &regs.getIntegerArgumentRegisters());
 }
 
+TEST(Amd64Registers, bindingAValueAgainMovesItToTheNewRegister) {
+    Amd64Registers regs;
+    Value value { 1, 0, Type::INTEGRAL, 8 };
+    regs.bind(regs.getRetrievalRegister(), value);
+
+    regs.bind(regs.getCounterRegister(), value);
+
+    EXPECT_EQ(regs.registerOf(value), &regs.getCounterRegister());
+    EXPECT_EQ(regs.valueIn(regs.getRetrievalRegister()), nullptr);
+}
+
+TEST(Amd64Registers, bindingIntoARegisterHoldingAnotherValueIsAnInternalError) {
+    Amd64Registers regs;
+    Value held { 1, 0, Type::INTEGRAL, 8 };
+    Value other { 2, 1, Type::INTEGRAL, 8 };
+    regs.bind(regs.getRetrievalRegister(), held);
+
+    EXPECT_THROW(regs.bind(regs.getRetrievalRegister(), other), std::logic_error);
+}
+
+TEST(Amd64Registers, bindingAMultiWordValueIsAnInternalError) {
+    Amd64Registers regs;
+    Value wide { 1, 0, Type::INTEGRAL, 16 };
+
+    EXPECT_THROW(regs.bind(regs.getRetrievalRegister(), wide), std::logic_error);
+}
+
 class StackMachineTest: public testing::Test {
 public:
     StackMachineTest() :
@@ -66,9 +94,13 @@ protected:
         EXPECT_THAT(assemblyCode.str(), StrEq(expectedCode));
     }
 
+    bool holds(Register* reg, const Value& value) {
+        const Value* held = registers->valueIn(*reg);
+        return held && held->id() == value.id();
+    }
+
     void expectRegisterContains(Register* reg, Value val) {
-        EXPECT_TRUE(reg->getValue() != nullptr);
-        EXPECT_EQ(reg->getValue()->id(), val.id());
+        EXPECT_TRUE(holds(reg, val));
     }
 
     Procedure testProc(std::string name, std::vector<Value> locals = {}, std::vector<Value> args = {},
@@ -201,9 +233,9 @@ TEST_F(StackMachineTest, callProcedureIndirect_loadsMemoryTargetToR10) {
 }
 
 TEST_F(StackMachineTest, procedureCall_storesAllDirtyCallerSavedRegisters) {
-    Value value { names.intern("value"), 0, Type::INTEGRAL, 4 };
-    for (auto &reg : registers->getGeneralPurposeRegisters()) {
-        reg->assign(&value);
+    std::deque<Value> values;
+    for (auto& reg : registers->getGeneralPurposeRegisters()) {
+        registers->bind(*reg, values.emplace_back(names.intern(reg->getName()), 0, Type::INTEGRAL, 4));
     }
     StackMachine stackMachine { &assemblyCode, att, *registers, names };
 
@@ -231,9 +263,7 @@ TEST_F(StackMachineTest, callDoesNotStoreDeadExpressionTempInCallerSaved) {
     StackMachine stackMachine { &assemblyCode, att, *registers, names };
     stackMachine.startProcedure(procedure);
     assemblyCode.str("");
-    rcx->assign(&temp);
-    ASSERT_TRUE(rcx->containsUnstoredValue());
-    ASSERT_EQ(rcx->getValue()->id(), temp.id());
+    registers->bind(*rcx, temp);
 
     stackMachine.emit(ir::call(n("foo")));
 
@@ -246,7 +276,7 @@ TEST_F(StackMachineTest, retrieveIntoARegisterBoundValueDropsTheStaleCopy) {
     StackMachine stackMachine { &assemblyCode, att, *registers, names };
     stackMachine.startProcedure(testProc("proc", { v1, v2, v3 }, { }));
     stackMachine.add(v1.id(), v2.id(), v3.id());
-    const auto holdsV3 = [&](Register* reg) { return reg->getValue() && reg->getValue()->id() == v3.id(); };
+    const auto holdsV3 = [&](Register* reg) { return holds(reg, v3); };
     const auto stale = std::ranges::find_if(generalPurposeRegisters, holdsV3);
     ASSERT_NE(stale, generalPurposeRegisters.end());
 
@@ -259,7 +289,7 @@ TEST_F(StackMachineTest, addressOfARegisterBoundValueWritesItBackFirst) {
     StackMachine stackMachine { &assemblyCode, att, *registers, names };
     stackMachine.startProcedure(testProc("proc", { v1, v2, v3 }, { }));
     stackMachine.add(v1.id(), v2.id(), v3.id());
-    const auto holdsV3 = [&](Register* reg) { return reg->getValue() && reg->getValue()->id() == v3.id(); };
+    const auto holdsV3 = [&](Register* reg) { return holds(reg, v3); };
     const auto stale = std::ranges::find_if(generalPurposeRegisters, holdsV3);
     ASSERT_NE(stale, generalPurposeRegisters.end());
     assemblyCode.str("");
@@ -280,13 +310,24 @@ TEST_F(StackMachineTest, x87StoreIntoARegisterBoundValueDropsTheStaleCopy) {
     Value ld { names.intern("ld"), 3, Type::FLOATING, 16 };
     stackMachine.startProcedure(testProc("proc", { a, b, r, ld }, { }));
     stackMachine.add(a.id(), b.id(), r.id());
-    const auto holdsR = [&](Register* reg) { return reg->getValue() && reg->getValue()->id() == r.id(); };
+    const auto holdsR = [&](Register* reg) { return holds(reg, r); };
     const auto stale = std::ranges::find_if(generalPurposeRegisters, holdsR);
     ASSERT_NE(stale, generalPurposeRegisters.end());
 
     stackMachine.emit(ir::assign(ld.id(), r.id()));
 
     EXPECT_FALSE(holdsR(*stale));
+}
+
+TEST_F(StackMachineTest, anInPlaceOperationLeavesItsResultInOneRegister) {
+    StackMachine stackMachine { &assemblyCode, att, *registers, names };
+    stackMachine.startProcedure(testProc("proc", { v1, v2, v3 }, { }));
+    stackMachine.add(v1.id(), v2.id(), v3.id());
+
+    stackMachine.andCommand(v3.id(), v2.id(), v3.id());
+
+    const auto holdsV3 = [&](Register* reg) { return holds(reg, v3); };
+    EXPECT_EQ(std::ranges::count_if(generalPurposeRegisters, holdsV3), 1);
 }
 
 // Variadic ABI: AL must be 0 when no vector args are passed (e.g. printf with integers only)
@@ -510,8 +551,8 @@ TEST_F(StackMachineTest, setScopeRejectsDuplicateInternId) {
 
 TEST_F(StackMachineTest, sub_reg_reg) {
     // given
-    rax->assign(&v1);
-    rbx->assign(&v2);
+    registers->bind(*rax, v1);
+    registers->bind(*rbx, v2);
 
     StackMachine stackMachine { &assemblyCode, att, *registers, names };
     stackMachine.setScope( { v1, v2, v3 });
@@ -529,8 +570,8 @@ TEST_F(StackMachineTest, sub_reg_reg) {
 }
 
 TEST_F(StackMachineTest, sub_volatileExpressionTempResultStaysInRegister) {
-    rax->assign(&v1);
-    rbx->assign(&v2);
+    registers->bind(*rax, v1);
+    registers->bind(*rbx, v2);
     Value temp = v3;
     temp.markExpressionTemp();
     temp.markVolatile();
@@ -546,8 +587,8 @@ TEST_F(StackMachineTest, sub_volatileExpressionTempResultStaysInRegister) {
 }
 
 TEST_F(StackMachineTest, sub_volatileLocalResultIsStored) {
-    rax->assign(&v1);
-    rbx->assign(&v2);
+    registers->bind(*rax, v1);
+    registers->bind(*rbx, v2);
     Value local = v3;
     local.markVolatile();
 
@@ -559,12 +600,12 @@ TEST_F(StackMachineTest, sub_volatileLocalResultIsStored) {
     expectCode("\tmovq %rax, %rcx\n"
             "\tsubq %rbx, %rcx\n"
             "\tmovq %rcx, 16(%rsp)\n");
-    EXPECT_EQ(rcx->getValue(), nullptr);
+    EXPECT_EQ(registers->valueIn(*rcx), nullptr);
 }
 
 TEST_F(StackMachineTest, sub_reg_mem) {
     // given
-    rax->assign(&v1);
+    registers->bind(*rax, v1);
 
     StackMachine stackMachine { &assemblyCode, att, *registers, names };
     stackMachine.setScope( { v1, v2, v3 });
@@ -583,7 +624,7 @@ TEST_F(StackMachineTest, sub_reg_mem) {
 
 TEST_F(StackMachineTest, sub_mem_reg) {
     // given
-    rax->assign(&v2);
+    registers->bind(*rax, v2);
 
     StackMachine stackMachine { &assemblyCode, att, *registers, names };
     stackMachine.setScope( { v1, v2, v3 });
@@ -617,8 +658,8 @@ TEST_F(StackMachineTest, sub_mem_mem) {
 
 TEST_F(StackMachineTest, add_reg_reg) {
     // given
-    rax->assign(&v1);
-    rbx->assign(&v2);
+    registers->bind(*rax, v1);
+    registers->bind(*rbx, v2);
 
     StackMachine stackMachine { &assemblyCode, att, *registers, names };
     stackMachine.setScope( { v1, v2, v3 });
@@ -637,7 +678,7 @@ TEST_F(StackMachineTest, add_reg_reg) {
 
 TEST_F(StackMachineTest, add_reg_mem) {
     // given
-    rax->assign(&v1);
+    registers->bind(*rax, v1);
 
     StackMachine stackMachine { &assemblyCode, att, *registers, names };
     stackMachine.setScope( { v1, v2, v3 });
@@ -656,7 +697,7 @@ TEST_F(StackMachineTest, add_reg_mem) {
 
 TEST_F(StackMachineTest, add_mem_reg) {
     // given
-    rax->assign(&v2);
+    registers->bind(*rax, v2);
 
     StackMachine stackMachine { &assemblyCode, att, *registers, names };
     stackMachine.setScope( { v1, v2, v3 });

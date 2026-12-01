@@ -15,7 +15,7 @@ void StackMachine::copyToRegister(Value& symbol, Register& dest) {
         loadPromoted(symbol, dest);
         return;
     }
-    Register& cur = symbol.getAssignedRegister();
+    Register& cur = cachedRegister(symbol);
     if (&cur != &dest) {
         assembly << instructionSet->mov(cur, dest);
     }
@@ -25,14 +25,14 @@ Register& StackMachine::materialize(Value& symbol) {
     if (residesInMemory(symbol)) {
         return assignRegisterTo(symbol);
     }
-    return symbol.getAssignedRegister();
+    return cachedRegister(symbol);
 }
 
 Register& StackMachine::materializeExcluding(Value& symbol, Register& exclude) {
     if (residesInMemory(symbol)) {
         return assignRegisterExcluding(symbol, exclude);
     }
-    return symbol.getAssignedRegister();
+    return cachedRegister(symbol);
 }
 
 void StackMachine::canonicalize(Register& reg, Value& symbol) {
@@ -217,11 +217,11 @@ void StackMachine::unaryMinus(int operandName, int resultName) {
     if (operand.getType() == Type::FLOATING) {
         Register& resultRegister = residesInMemory(operand)
                 ? get64BitRegister()
-                : get64BitRegisterExcluding(operand.getAssignedRegister());
+                : get64BitRegisterExcluding(cachedRegister(operand));
         if (residesInMemory(operand)) {
             emitLoad(operand, resultRegister);
         } else {
-            assembly << instructionSet->mov(operand.getAssignedRegister(), resultRegister);
+            assembly << instructionSet->mov(cachedRegister(operand), resultRegister);
         }
         Register& mask = get64BitRegisterExcluding(resultRegister);
         const char* signBit = isSseFloat32(operand)
@@ -309,14 +309,14 @@ void StackMachine::assign(int operandName, int resultName, bool unsignedSource) 
         emitLoad(operand, reg);
         emitStore(reg, result);
     } else if (residesInMemory(operand)) {
-        emitLoad(operand, result.getAssignedRegister());
+        emitLoad(operand, cachedRegister(result));
     } else if (residesInMemory(result)) {
-        emitStore(operand.getAssignedRegister(), result);
+        emitStore(cachedRegister(operand), result);
     } else {
-        assembly << instructionSet->mov(operand.getAssignedRegister(), result.getAssignedRegister());
+        assembly << instructionSet->mov(cachedRegister(operand), cachedRegister(result));
     }
     if (!residesInMemory(result)) {
-        bindResult(result.getAssignedRegister(), result);
+        bindResult(cachedRegister(result), result);
     }
 }
 
@@ -332,7 +332,7 @@ void StackMachine::assignConstant(int constant, int resultName, int highWord) {
         return;
     }
     // Float IEEE bits and large integers exceed signed 32-bit imm to memory; go via register.
-    Register& reg = residesInMemory(result) ? get64BitRegister() : result.getAssignedRegister();
+    Register& reg = residesInMemory(result) ? get64BitRegister() : cachedRegister(result);
     assembly << instructionSet->mov(text(constant), reg);
     if (residesInMemory(result)) {
         emitStore(reg, result);
@@ -355,13 +355,13 @@ void StackMachine::lvalueAssign(int operandName, int resultName) {
 
     const int storeSize = operand.getSizeInBytes();
     if (!nativeMoveSize(storeSize)) {
-        Register& ptr = residesInMemory(result) ? assignRegisterTo(result) : result.getAssignedRegister();
+        Register& ptr = materialize(result);
         copyToPointer(operand, ptr);
         return;
     }
 
-    Register& operandRegister = residesInMemory(operand) ? assignRegisterTo(operand) : operand.getAssignedRegister();
-    Register& resultRegister = residesInMemory(result) ? assignRegisterExcluding(result, operandRegister) : result.getAssignedRegister();
+    Register& operandRegister = materialize(operand);
+    Register& resultRegister = materializeExcluding(result, operandRegister);
     storeObject(operandRegister, MemoryOperand::at(resultRegister, 0), storeSize);
 }
 
@@ -439,9 +439,6 @@ void StackMachine::sub(int leftOperandName, int rightOperandName, int resultName
 void StackMachine::stepLvalue(Value& operand, bool increment, int step) {
     Register& reg = get64BitRegister();
     copyToRegister(operand, reg);
-    if (!residesInMemory(operand)) {
-        operand.getAssignedRegister().free();
-    }
     if (step == 1) {
         assembly << (increment ? instructionSet->inc(reg, promotedBytes(operand))
                                : instructionSet->dec(reg, promotedBytes(operand)));
@@ -468,11 +465,7 @@ void StackMachine::shiftBy(int leftOperandName, int rightOperandName, int result
     Value& rightOperand = resolve(rightOperandName);
     copyToRegister(rightOperand, counterRegister);
     if (!memoryOnly(rightOperand)) {
-        if (!residesInMemory(rightOperand)
-                && &rightOperand.getAssignedRegister() != &counterRegister) {
-            rightOperand.getAssignedRegister().free();
-        }
-        counterRegister.assign(&rightOperand);
+        registers->bind(counterRegister, rightOperand);
     }
 
     Value& leftOperand = resolve(leftOperandName);

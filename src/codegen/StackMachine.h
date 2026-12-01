@@ -213,7 +213,6 @@ private:
     void storeRegisterValue(Register& reg);
     void spillGeneralPurposeRegisters();
     void spillAcrossEdge(int label);
-    void dropDeadBindings();
     bool mayAliasStore(int id) const;
     void spillAliasedRegisters(int exceptId = kNoSymbol);
     void spillCallerSavedRegisters();
@@ -244,9 +243,8 @@ private:
     // True if the operand should be read/written in memory (memory-only value or no register).
     bool residesInMemory(const Value& symbol) const;
     bool memoryOnly(const Value& symbol) const;
+    Register& cachedRegister(const Value& symbol) const;
 
-    // Load into dest without reg.assign; required for memory-only values.
-    void loadWithoutBinding(Value& symbol, Register& dest);
     MemoryOperand memoryOperand(const Address& address, int byteOffset = 0) const;
     MemoryOperand memoryOperand(Value& symbol, int byteOffset = 0);
     void emitComplexX87Load(Value& symbol);

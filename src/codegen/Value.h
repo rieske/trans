@@ -1,7 +1,6 @@
 #ifndef VALUE_H_
 #define VALUE_H_
 
-#include "codegen/Register.h"
 #include "types/SysVClass.h"
 
 namespace codegen {
@@ -23,12 +22,6 @@ public:
 
     int id() const;
 
-    void assignRegister(Register* reg);
-    void removeRegister(Register* reg);
-    Register& getAssignedRegister() const;
-    // True when no register holds this Value (memory / not yet loaded).
-    bool isStored() const;
-
     int getIndex() const;
     Type getType() const;
     int getSizeInBytes() const;
@@ -49,7 +42,6 @@ private:
     int sizeInBytes;
     type::sysv::Classification classification {};
 
-    Register* assignedRegister { nullptr };
     bool expressionTemp_ { false };
     bool volatile_ { false };
     int lastUseOrdinal_ { -1 };
