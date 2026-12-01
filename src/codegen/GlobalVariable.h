@@ -26,9 +26,14 @@ struct GlobalVariable {
     type::sysv::Classification classification {};
     std::vector<symbols::StaticInitValue> initValues;
     ObjectEmission emission { ObjectEmission::DefineExternal };
+    bool isVolatile { false };
 
     Value toValue(const IrStringTable& strings) const {
-        return Value { strings.require(name), 0, valueType, sizeInBytes, classification };
+        Value value { strings.require(name), 0, valueType, sizeInBytes, classification };
+        if (isVolatile) {
+            value.markVolatile();
+        }
+        return value;
     }
 
     bool emitAsDword() const {

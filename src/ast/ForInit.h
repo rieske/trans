@@ -19,6 +19,7 @@ public:
 
     const Declaration* asDeclaration() const;
     const Expression* asExpression() const;
+    Expression* asExpression();
 
     void accept(AbstractSyntaxTreeVisitor& visitor) const;
 

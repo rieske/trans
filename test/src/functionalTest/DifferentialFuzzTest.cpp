@@ -150,6 +150,11 @@ int main(void) {
         }
     }
 
+    std::string step(const std::string& target) {
+        const std::string op = choose({ "++", "--" });
+        return between(0, 1) ? op + "(" + target + ")" : "(" + target + ")" + op;
+    }
+
     std::string block(int depth, int maxStatements) {
         const int count = between(1, maxStatements);
         std::string body;
@@ -172,13 +177,26 @@ int main(void) {
             return indent + choose({ "touch(pa, pb);", "ub = opq(ub);" }) + "\n";
         }
         if (kind == 6) {
-            return indent + "(" + lvalue() + ")++;\n";
+            const std::string first = step(lvalue());
+            switch (between(0, 2)) {
+            case 0:
+                return indent + first + ";\n";
+            case 1:
+                return indent + first + ", " + step(lvalue()) + ";\n";
+            default: {
+                const std::string condition = expression(0);
+                return indent + "(" + condition + ") & 1 ? " + first + " : " + step(lvalue()) + ";\n";
+            }
+            }
         }
         if (kind == 7 && depth < 2) {
             const std::string counter = "i" + std::to_string(depth);
+            const std::string increment = between(0, 1) ? "++" + counter : counter + "++";
+            const std::string header = between(0, 2) == 0
+                    ? "int " + counter + " = -1; ++" + counter + " < 3;"
+                    : "int " + counter + " = 0; " + counter + " < 3; " + increment;
             const std::string body = block(depth, 4);
-            return indent + "for (int " + counter + " = 0; " + counter + " < 3; " + counter + "++) {\n"
-                    + body + indent + "}\n";
+            return indent + "for (" + header + ") {\n" + body + indent + "}\n";
         }
         if (kind == 8 && depth < 2) {
             const std::string condition = expression(0);
@@ -196,9 +214,9 @@ int main(void) {
         if (kind == 11) {
             const std::string w = choose({ "w0", "w1", "w2" });
             if (depth < 2 && between(0, 1)) {
-                const std::string step = choose({ "++", "--" });
+                const std::string op = choose({ "++", "--" });
                 const std::string body = block(depth, 3);
-                return indent + "if (" + step + w + ") {\n" + body + indent + "}\n";
+                return indent + "if (" + op + w + ") {\n" + body + indent + "}\n";
             }
             const std::string target = lvalue();
             const std::string op = choose({ "=", "+=", "^=", "|=" });

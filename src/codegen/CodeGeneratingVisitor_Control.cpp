@@ -4,6 +4,8 @@
 #include "codegen/InternalError.h"
 #include "codegen/IrBuilders.h"
 
+#include <utility>
+
 namespace codegen {
 
 void CodeGeneratingVisitor::visit(ast::JumpStatement& statement) {
@@ -71,7 +73,13 @@ void CodeGeneratingVisitor::visit(ast::ReturnStatement& statement) {
 }
 
 void CodeGeneratingVisitor::visit(ast::ExpressionStatement& statement) {
-    statement.expression->accept(*this);
+    generateDiscarded(*statement.expression);
+}
+
+void CodeGeneratingVisitor::generateDiscarded(ast::Expression& expression) {
+    const ast::Expression* outer = std::exchange(discarded_, &expression);
+    expression.accept(*this);
+    discarded_ = outer;
 }
 
 void CodeGeneratingVisitor::visit(ast::NullStatement&) {
@@ -115,7 +123,7 @@ void CodeGeneratingVisitor::visit(ast::LoopStatement& loop) {
             emit(ir::label(id(*loop.header->getLoopContinue(store_))));
         }
         if (loop.header->increment) {
-            loop.header->increment->accept(*this);
+            generateDiscarded(*loop.header->increment);
         }
         emit(ir::jump(id(*loop.header->getLoopEntry(store_))));
         emit(ir::label(id(*loop.header->getLoopExit(store_))));
@@ -124,7 +132,11 @@ void CodeGeneratingVisitor::visit(ast::LoopStatement& loop) {
 }
 
 void CodeGeneratingVisitor::visit(ast::ForLoopHeader& loopHeader) {
-    loopHeader.initialization.accept(*this);
+    if (ast::Expression* initialization = loopHeader.initialization.asExpression()) {
+        generateDiscarded(*initialization);
+    } else {
+        loopHeader.initialization.accept(*this);
+    }
 
     emit(ir::label(id(*loopHeader.getLoopEntry(store_))));
     if (loopHeader.clause) {
@@ -149,7 +161,17 @@ void CodeGeneratingVisitor::visit(ast::DoWhileLoopHeader& loopHeader) {
 }
 
 void CodeGeneratingVisitor::visit(ast::Block& block) {
-    block.visitChildren(*this);
+    generateBlockItems(block, nullptr);
+}
+
+void CodeGeneratingVisitor::generateBlockItems(ast::Block& block, const ast::Expression* value) {
+    for (ast::BlockItem& item : block.getItems()) {
+        if (ast::Expression* expression = item.asExpression(); expression && expression != value) {
+            generateDiscarded(*expression);
+        } else {
+            item.accept(*this);
+        }
+    }
 }
 
 } // namespace codegen

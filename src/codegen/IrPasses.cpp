@@ -1116,7 +1116,8 @@ bool isEligibleCopy(const Instruction& inst, const ValueIndex& values,
     }
     const Value* src = findValue(values, inst.arg0);
     const Value* dest = findValue(values, inst.result);
-    return src && dest && src->isExpressionTemp() && dest->isExpressionTemp() && sameShape(*src, *dest);
+    return src && dest && (src->isExpressionTemp() || !src->isVolatile()) && dest->isExpressionTemp()
+            && sameShape(*src, *dest);
 }
 
 } // namespace

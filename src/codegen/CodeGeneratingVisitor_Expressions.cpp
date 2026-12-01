@@ -119,6 +119,10 @@ void CodeGeneratingVisitor::visit(ast::IdentifierExpression& identifier) {
     if (identifier.holdsFunctionDesignator()) {
         codegen::internalError("designator form without FunctionDesignatorPlan on the store");
     }
+    // A discarded volatile object is still read once, as gcc and clang do.
+    if (&identifier == discarded_ && identifier.expressionType().isVolatile() && identifier.hasResultSymbol(store_)) {
+        emit(ir::assign(id(*identifier.getResultSymbol(store_)), addScratchValue(identifier.expressionType())));
+    }
 }
 
 void CodeGeneratingVisitor::visit(ast::ConstantExpression& constant) {
@@ -198,18 +202,36 @@ void CodeGeneratingVisitor::visit(ast::PostfixExpression& expression) {
     expression.visitOperand(*this);
 
     const int operandName = id(*expression.operandSymbol(store_));
-    emit(ir::assign(operandName, id(*expression.getResultSymbol(store_))));
-    emitIncDec(operandName, expression.operandType(), expression.op() == type::IncDec::Inc);
-    emitStore(*expression.getOperandExpression(), operandName);
+    const type::Type& operandType = expression.getOperandExpression()->expressionType();
+    int updated = operandName;
+    if (&expression != discarded_) {
+        const symbols::ValueEntry& result = *expression.getResultSymbol(store_);
+        const int resultName = id(result);
+        emit(ir::assign(operandName, resultName));
+        // Incrementing a volatile object in place would read it again.
+        if (operandType.isVolatile() && !expression.operandLvalueSymbol(store_)) {
+            updated = addScratchValue(result.getType());
+            emit(ir::assign(resultName, updated));
+        }
+    }
+    emitIncDec(updated, operandType, expression.op() == type::IncDec::Inc);
+    emitStore(*expression.getOperandExpression(), updated);
 }
 
 void CodeGeneratingVisitor::visit(ast::PrefixExpression& expression) {
     expression.visitOperand(*this);
 
-    const int resultName = id(*expression.getResultSymbol(store_));
-    emit(ir::assign(id(*expression.operandSymbol(store_)), resultName));
-    emitIncDec(resultName, expression.operandType(), expression.op() == type::IncDec::Inc);
-    emitStore(*expression.getOperandExpression(), resultName);
+    const int operandName = id(*expression.operandSymbol(store_));
+    const type::Type& operandType = expression.getOperandExpression()->expressionType();
+    const bool used = &expression != discarded_;
+    const int resultName = used ? id(*expression.getResultSymbol(store_)) : operandName;
+    // Incrementing a volatile object in place would read it again.
+    const int updated = used && operandType.isVolatile() && !expression.operandLvalueSymbol(store_)
+            ? resultName : operandName;
+    emitAssignUnlessSame(operandName, updated);
+    emitIncDec(updated, operandType, expression.op() == type::IncDec::Inc);
+    emitStore(*expression.getOperandExpression(), updated);
+    emitAssignUnlessSame(updated, resultName);
 }
 
 void CodeGeneratingVisitor::visit(ast::UnaryExpression& expression) {
@@ -280,9 +302,9 @@ void CodeGeneratingVisitor::visit(ast::UnaryExpression& expression) {
 }
 
 void CodeGeneratingVisitor::visit(ast::StatementExpression& expression) {
-    expression.body().accept(*this);
+    auto* last = &expression == discarded_ ? nullptr : expression.valueExpression();
+    generateBlockItems(expression.body(), last);
     // A decayed array value still needs its address emitted.
-    auto* last = expression.valueExpression();
     if (last != nullptr && last->hasResultSymbol(store_)) {
         convertedResult(*last);
     }
@@ -290,6 +312,10 @@ void CodeGeneratingVisitor::visit(ast::StatementExpression& expression) {
 
 void CodeGeneratingVisitor::visit(ast::GenericSelection& expression) {
     if (!expression.hasSelected()) {
+        return;
+    }
+    if (&expression == discarded_) {
+        generateDiscarded(expression.selectedExpression());
         return;
     }
     expression.selectedExpression().accept(*this);
@@ -315,11 +341,11 @@ void CodeGeneratingVisitor::visit(ast::TypeNameExpression&) {
 }
 
 void CodeGeneratingVisitor::visit(ast::TypeCast& expression) {
-    expression.visitOperand(*this);
-    // A cast to void evaluates the operand and discards it.
     if (expression.isVoidValue()) {
+        generateDiscarded(*expression.getOperandExpression());
         return;
     }
+    expression.visitOperand(*this);
     auto* source = expression.operandSymbol(store_);
     auto* dest = expression.getResultSymbol(store_);
     emitConvert(convertedResult(*expression.getOperandExpression()), id(*dest), source->getType(), dest->getType());
@@ -517,27 +543,24 @@ void CodeGeneratingVisitor::visit(ast::LogicalOrExpression& expression) {
 }
 
 void CodeGeneratingVisitor::visit(ast::ConditionalExpression& expression) {
-    // Void arms produce no value; the arms still run for their side effects.
-    const bool valueless = expression.isVoidValue();
+    const bool valueless = expression.isVoidValue() || &expression == discarded_;
     expression.visitCondition(*this);
     emit(ir::zeroCompare(convertedResult(*expression.getCondition())));
     emit(ir::jump(id(*expression.getFalsyLabel(store_)), JumpCondition::IF_EQUAL));
 
-    expression.visitTrueExpression(*this);
-    if (!valueless) {
-        emit(ir::assign(
-                convertedResult(*expression.getTrueExpression()),
-                id(*expression.getResultSymbol(store_))));
-    }
+    const auto arm = [&](ast::Expression& value) {
+        if (valueless) {
+            generateDiscarded(value);
+            return;
+        }
+        value.accept(*this);
+        emit(ir::assign(convertedResult(value), id(*expression.getResultSymbol(store_))));
+    };
+    arm(*expression.getTrueExpression());
     emit(ir::jump(id(*expression.getExitLabel(store_))));
 
     emit(ir::label(id(*expression.getFalsyLabel(store_))));
-    expression.visitFalseExpression(*this);
-    if (!valueless) {
-        emit(ir::assign(
-                convertedResult(*expression.getFalseExpression()),
-                id(*expression.getResultSymbol(store_))));
-    }
+    arm(*expression.getFalseExpression());
 
     emit(ir::label(id(*expression.getExitLabel(store_))));
 }
@@ -598,7 +621,11 @@ void CodeGeneratingVisitor::visit(ast::AssignmentExpression& expression) {
 }
 
 void CodeGeneratingVisitor::visit(ast::ExpressionList& expression) {
-    expression.visitLeftOperand(*this);
+    generateDiscarded(*expression.getLeftOperand());
+    if (&expression == discarded_) {
+        generateDiscarded(*expression.getRightOperand());
+        return;
+    }
     expression.visitRightOperand(*this);
     // The comma aliases the right operand's Result without its Lvalue, so a decayed array has
     // to be materialized here: consumers such as ArrayAccess read Result without converting it.

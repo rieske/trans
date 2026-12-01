@@ -113,6 +113,8 @@ private:
     void emitIntegerMulDiv(type::ArithmeticOp op, int left, int right, int result, const type::Type& resultType);
     void emitComplexMulDiv(type::ArithmeticOp op, int left, int right, int result, const type::Type& resultType);
     int addScratchValue(const type::Type& scratchType);
+    void generateDiscarded(ast::Expression& expression);
+    void generateBlockItems(ast::Block& block, const ast::Expression* value);
     void emitAssignUnlessSame(int src, int dest);
     void emitSizeofProduct(const type::Type& measured, int result);
     struct ScaledIndex {
@@ -135,6 +137,7 @@ private:
     Procedure* currentProcedure_ { nullptr };
     std::vector<Instruction>* currentBody_ { nullptr };
     int convertLabel_ { 0 };
+    const ast::Expression* discarded_ { nullptr };
 };
 
 } // namespace codegen

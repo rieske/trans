@@ -142,6 +142,9 @@ void SemanticAnalysisVisitor::visit(ast::MemberAccess& memberAccess) {
         return;
     }
     const bool isArrow = memberAccess.isArrow();
+    if (!isArrow) {
+        markAddressOnly(*memberAccess.getBase(), annotations());
+    }
     const auto record = type::memberAccessRecordType(memberAccess.getBase()->expressionType(), isArrow);
     if (!record) {
         semanticError(isArrow ? "base of '->' is not a pointer to structure or union"
@@ -702,6 +705,9 @@ void SemanticAnalysisVisitor::visit(ast::AssignmentExpression& expression) {
                         ? symbolTable.createTemporarySymbol(type::afterLvalueConversion(object.getType()))
                         : object);
         expression.setType(left);
+        if (op == type::AssignOp::Assign) {
+            markAddressOnly(*expression.getLeftOperand(), annotations());
+        }
     } else {
         semanticError("lvalue required on the left side of assignment", expression.getContext());
     }

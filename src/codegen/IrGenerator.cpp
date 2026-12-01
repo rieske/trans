@@ -18,6 +18,7 @@ GlobalVariable toGlobalVariable(const symbols::ValueEntry& symbol) {
     gv.alignBytes = symbol.getType().getAlignment();
     gv.valueType = valueKindFromCType(symbol.getType());
     gv.classification = type::sysv::classify(symbol.getType());
+    gv.isVolatile = symbol.getType().isVolatile();
     gv.initValues = symbol.staticInit();
     gv.emission = symbol.isExtern() ? ObjectEmission::Reference
             : symbol.isStatic() ? ObjectEmission::DefineInternal : ObjectEmission::DefineExternal;
