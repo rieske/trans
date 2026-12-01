@@ -6,6 +6,7 @@
 #include <map>
 #include <vector>
 
+#include "Assembly.h"
 #include "GlobalVariable.h"
 #include "MemoryOperand.h"
 
@@ -44,14 +45,14 @@ public:
 
     std::string lea(const MemoryOperand& source, const Register& target) const;
 
-    std::string add(const Register& reg, int constant) const;
-    std::string sub(const Register& reg, int constant) const;
+    Emitted add(const Register& reg, int constant) const;
+    Emitted sub(const Register& reg, int constant) const;
 
-    std::string not_(const Register& reg, int widthBytes = 8) const;
+    Emitted not_(const Register& reg, int widthBytes = 8) const;
 
     std::string mov(const Register& from, const MemoryOperand& destination) const;
     std::string mov(const Register& from, const Register& to) const;
-    std::string mov(const MemoryOperand& source, const Register& to) const;
+    Emitted mov(const MemoryOperand& source, const Register& to) const;
     std::string mov(std::string constant, const Register& to) const;
 
     // SSE float/double bits in gpr / xmm0..xmm7 (SysV floating ABI).
@@ -59,7 +60,7 @@ public:
     std::string movqXmmToGpr(int xmmIndex, const Register& gpr) const;
     std::string movdGprToXmm(const Register& gpr, int xmmIndex) const;
     std::string movdXmmToGpr(int xmmIndex, const Register& gpr) const;
-    std::string movDword(const MemoryOperand& source, const Register& dest) const;
+    Emitted movDword(const MemoryOperand& source, const Register& dest) const;
     std::string movDword(const Register& source, const MemoryOperand& dest) const;
     std::string cvtsi2sd(const Register& gpr, int xmmIndex) const;
     std::string cvttsd2si(int xmmIndex, const Register& gpr) const;
@@ -100,43 +101,43 @@ public:
     std::string leave() const;
     std::string ret() const;
 
-    std::string xor_(const Register& operand, const Register& result, int widthBytes = 8) const;
+    Emitted xor_(const Register& operand, const Register& result, int widthBytes = 8) const;
 
-    std::string or_(const Register& operand, const Register& result, int widthBytes = 8) const;
+    Emitted or_(const Register& operand, const Register& result, int widthBytes = 8) const;
 
-    std::string and_(const Register& operand, const Register& result, int widthBytes = 8) const;
+    Emitted and_(const Register& operand, const Register& result, int widthBytes = 8) const;
 
-    std::string shl(const Register& result, int widthBytes = 8) const;
+    Emitted shl(const Register& result, int widthBytes = 8) const;
     // Signed >>. Arithmetic shift; logical shr would turn negatives positive.
-    std::string shr(const Register& result, int widthBytes = 8) const;
-    std::string lshr(const Register& result, int widthBytes = 8) const;
+    Emitted shr(const Register& result, int widthBytes = 8) const;
+    Emitted lshr(const Register& result, int widthBytes = 8) const;
     std::string lshrImm(const Register& result, int amount) const;
     std::string andImm(const Register& result, int value) const;
     std::string shld(const Register& source, const Register& dest) const;
     std::string shrd(const Register& source, const Register& dest) const;
 
-    std::string add(const Register& operand, const Register& result, int widthBytes = 8) const;
+    Emitted add(const Register& operand, const Register& result, int widthBytes = 8) const;
     std::string adc(const Register& operand, const Register& result) const;
 
-    std::string sub(const Register& operand, const Register& result, int widthBytes = 8) const;
+    Emitted sub(const Register& operand, const Register& result, int widthBytes = 8) const;
     std::string sbb(const Register& operand, const Register& result) const;
 
-    std::string imul(const Register& operand, int widthBytes = 8) const;
+    Emitted imul(const Register& operand, int widthBytes = 8) const;
 
-    std::string idiv(const Register& operand, int widthBytes = 8) const;
-    std::string div(const Register& operand, int widthBytes = 8) const;
+    Emitted idiv(const Register& operand, int widthBytes = 8) const;
+    Emitted div(const Register& operand, int widthBytes = 8) const;
 
     // Sign-extend EAX/RAX into EDX:EAX or RDX:RAX before signed idiv.
     std::string cdq() const;
     std::string cqo() const;
 
-    std::string inc(const Register& operand, int widthBytes = 8) const;
+    Emitted inc(const Register& operand, int widthBytes = 8) const;
 
-    std::string dec(const Register& operand, int widthBytes = 8) const;
+    Emitted dec(const Register& operand, int widthBytes = 8) const;
 
-    std::string neg(const Register& operand, int widthBytes = 8) const;
-    std::vector<std::string> bswap(const Register& operand, int widthBytes) const;
-    std::string ctz(const Register& operand, int widthBytes) const;
+    Emitted neg(const Register& operand, int widthBytes = 8) const;
+    std::vector<Emitted> bswap(const Register& operand, int widthBytes) const;
+    Emitted ctz(const Register& operand, int widthBytes) const;
 
     std::string loadX87(const MemoryOperand& source, int sizeBytes = 16) const;
     std::string storeX87(const MemoryOperand& dest, int sizeBytes = 16) const;
@@ -151,13 +152,13 @@ public:
     std::string fucomip() const;
     std::string fstpSt0() const;
 
-    std::string loadByteSignExtend(const MemoryOperand& source, const Register& dest) const;
-    std::string loadByteZeroExtend(const MemoryOperand& source, const Register& dest) const;
-    std::string loadWordSignExtend(const MemoryOperand& source, const Register& dest) const;
-    std::string loadWordZeroExtend(const MemoryOperand& source, const Register& dest) const;
-    std::string loadDwordSignExtend(const MemoryOperand& source, const Register& dest) const;
-    std::string signExtend(const Register& r, int fromBytes) const;
-    std::string zeroExtend(const Register& r, int fromBytes) const;
+    Emitted loadByteSignExtend(const MemoryOperand& source, const Register& dest) const;
+    Emitted loadByteZeroExtend(const MemoryOperand& source, const Register& dest) const;
+    Emitted loadWordSignExtend(const MemoryOperand& source, const Register& dest) const;
+    Emitted loadWordZeroExtend(const MemoryOperand& source, const Register& dest) const;
+    Emitted loadDwordSignExtend(const MemoryOperand& source, const Register& dest) const;
+    Emitted signExtend(const Register& r, int fromBytes) const;
+    Emitted zeroExtend(const Register& r, int fromBytes) const;
     std::string storeByte(const Register& source, const MemoryOperand& dest) const;
     std::string storeWord(const Register& source, const MemoryOperand& dest) const;
 

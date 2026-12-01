@@ -154,8 +154,8 @@ void StackMachine::dereference(int operandName, int resultName) {
         copyFromPointer(pointerRegister, result);
     } else {
         Register& resultRegister = get64BitRegisterExcluding(pointerRegister);
-        loadPromotedFrom(MemoryOperand::at(pointerRegister, 0), result, resultRegister);
-        bindResult(resultRegister, result, gprForm(result));
+        bindResult(resultRegister, result,
+                loadPromotedFrom(MemoryOperand::at(pointerRegister, 0), result, resultRegister));
     }
 }
 

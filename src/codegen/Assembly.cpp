@@ -14,6 +14,10 @@ Assembly& Assembly::operator<<(const std::string& instruction) {
     return *this;
 }
 
+Assembly& Assembly::operator<<(const Emitted& instruction) {
+    return *this << instruction.text;
+}
+
 void Assembly::raw(std::string raw) {
     *assembly << raw;
 }

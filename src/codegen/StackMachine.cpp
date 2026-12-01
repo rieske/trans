@@ -382,16 +382,12 @@ void StackMachine::dropCallerSavedBindings() {
     }
 }
 
-void StackMachine::emitLoad(Value& symbol, Register& dest) {
-    if (isSseFloat32(symbol)) {
-        assembly << instructionSet->movDword(homeOperand(symbol, 0), dest);
-        return;
-    }
+type::sysv::GprForm StackMachine::emitLoad(Value& symbol, Register& dest) {
     if (symbol.getType() == Type::INTEGRAL) {
-        loadPromoted(symbol, dest);
-        return;
+        return loadPromoted(symbol, dest);
     }
-    assembly << instructionSet->mov(homeOperand(symbol, 0), dest);
+    return emit(isSseFloat32(symbol) ? instructionSet->movDword(homeOperand(symbol, 0), dest)
+                                     : instructionSet->mov(homeOperand(symbol, 0), dest));
 }
 
 void StackMachine::emitStore(Register& source, Value& symbol) {
@@ -419,6 +415,15 @@ void StackMachine::bindResult(Register& reg, Value& result, type::sysv::GprForm 
         }
     }
     registers->bind(reg, result);
+}
+
+type::sysv::GprForm StackMachine::emit(const Emitted& instruction) {
+    assembly << instruction;
+    return instruction.form;
+}
+
+void StackMachine::emitResult(Register& reg, Value& result, const Emitted& instruction) {
+    bindResult(reg, result, emit(instruction));
 }
 
 void StackMachine::storeRegisterValue(Register& reg) {
@@ -613,19 +618,19 @@ Register& StackMachine::getCounterRegister() {
 
 Register& StackMachine::assignRegisterTo(Value& symbol) {
     Register& reg = get64BitRegister();
-    emitLoad(symbol, reg);
+    const type::sysv::GprForm form = emitLoad(symbol, reg);
     // Memory-only values stay unbound (scratch in reg).
     if (!memoryOnly(symbol)) {
-        registers->bind(reg, symbol);
+        bindResult(reg, symbol, form);
     }
     return reg;
 }
 
 Register& StackMachine::assignRegisterExcluding(Value& symbol, Register& registerToExclude) {
     Register& reg = get64BitRegisterExcluding(registerToExclude);
-    emitLoad(symbol, reg);
+    const type::sysv::GprForm form = emitLoad(symbol, reg);
     if (!memoryOnly(symbol)) {
-        registers->bind(reg, symbol);
+        bindResult(reg, symbol, form);
     }
     return reg;
 }

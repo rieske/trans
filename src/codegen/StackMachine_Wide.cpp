@@ -66,10 +66,10 @@ void StackMachine::wideIntegerBinary(Value& left, Value& right, Value& result, W
         const bool carry = w > 0;
         switch (op) {
         case WideIntegerOp::Add:
-            assembly << (carry ? instructionSet->adc(tmp, acc) : instructionSet->add(tmp, acc));
+            assembly << (carry ? instructionSet->adc(tmp, acc) : instructionSet->add(tmp, acc).text);
             break;
         case WideIntegerOp::Sub:
-            assembly << (carry ? instructionSet->sbb(tmp, acc) : instructionSet->sub(tmp, acc));
+            assembly << (carry ? instructionSet->sbb(tmp, acc) : instructionSet->sub(tmp, acc).text);
             break;
         case WideIntegerOp::And:
             assembly << instructionSet->and_(tmp, acc);

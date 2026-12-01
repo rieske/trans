@@ -20,19 +20,16 @@ void StackMachine::leaFrameOrGlobal(Value& symbol, Register& dest, int spDelta) 
     assembly << instructionSet->lea(homeOperand(symbol, spDelta), dest);
 }
 
-void StackMachine::emitGprExtend(type::sysv::GprExtend ext, int size, const MemoryOperand& source, Register& dest) {
+type::sysv::GprForm StackMachine::emitGprExtend(type::sysv::GprExtend ext, int size, const MemoryOperand& source,
+        Register& dest) {
     const bool sign = ext == type::sysv::GprExtend::Sign;
-    if (size <= 1) {
-        assembly << (sign ? instructionSet->loadByteSignExtend(source, dest)
-                          : instructionSet->loadByteZeroExtend(source, dest));
-    } else if (size <= 2) {
-        assembly << (sign ? instructionSet->loadWordSignExtend(source, dest)
-                          : instructionSet->loadWordZeroExtend(source, dest));
-    } else if (sign) {
-        assembly << instructionSet->loadDwordSignExtend(source, dest);
-    } else {
-        assembly << instructionSet->movDword(source, dest);
-    }
+    const Emitted load = size <= 1 ? (sign ? instructionSet->loadByteSignExtend(source, dest)
+                                           : instructionSet->loadByteZeroExtend(source, dest))
+            : size <= 2 ? (sign ? instructionSet->loadWordSignExtend(source, dest)
+                                : instructionSet->loadWordZeroExtend(source, dest))
+            : sign ? instructionSet->loadDwordSignExtend(source, dest)
+                   : instructionSet->movDword(source, dest);
+    return emit(load);
 }
 
 MemoryOperand StackMachine::homeOperand(const Value& symbol, int spDelta, int byteOffset) const {
@@ -56,25 +53,23 @@ void StackMachine::storeObject(Register& source, const MemoryOperand& dest, int 
     }
 }
 
-void StackMachine::loadPromotedFrom(const MemoryOperand& source, const Value& typed, Register& dest) {
+type::sysv::GprForm StackMachine::loadPromotedFrom(const MemoryOperand& source, const Value& typed, Register& dest) {
     const type::sysv::GprExtend ext = typed.getClassification().gprExtend;
     if (ext == type::sysv::GprExtend::None) {
-        assembly << instructionSet->mov(source, dest);
-        return;
+        return emit(instructionSet->mov(source, dest));
     }
-    emitGprExtend(ext, typed.getSizeInBytes(), source, dest);
+    return emitGprExtend(ext, typed.getSizeInBytes(), source, dest);
 }
 
-void StackMachine::loadPromoted(Value& symbol, Register& dest) {
-    loadPromotedFrom(homeOperand(symbol, 0), symbol, dest);
+type::sysv::GprForm StackMachine::loadPromoted(Value& symbol, Register& dest) {
+    return loadPromotedFrom(homeOperand(symbol, 0), symbol, dest);
 }
 
-void StackMachine::loadWord(Value& symbol, int wordIndex, Register& dest, int spDelta) {
+type::sysv::GprForm StackMachine::loadWord(Value& symbol, int wordIndex, Register& dest, int spDelta) {
     if (!residesInMemory(symbol)) {
-        copyToRegister(symbol, dest);
-        return;
+        return copyToRegister(symbol, dest);
     }
-    loadPromotedFrom(homeOperand(symbol, spDelta, wordIndex * MACHINE_WORD_SIZE), symbol, dest);
+    return loadPromotedFrom(homeOperand(symbol, spDelta, wordIndex * MACHINE_WORD_SIZE), symbol, dest);
 }
 
 void StackMachine::bindGprExtended(Value& symbol) {

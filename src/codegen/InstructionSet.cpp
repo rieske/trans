@@ -12,6 +12,18 @@
 #include <variant>
 
 namespace codegen {
+
+namespace {
+
+// A 32-bit register write zeroes bits 32-63; no other width promises a narrower form.
+Emitted written(std::string text, int widthBytes) {
+    if (widthBytes == 4) {
+        return { std::move(text), { 4, type::sysv::GprExtend::Zero } };
+    }
+    return { std::move(text), {} };
+}
+
+}
 namespace {
 
 std::string withAddend(const std::string& symbol, long addend) {
@@ -347,19 +359,19 @@ std::string InstructionSet::fstpSt0() const {
     return att() ? "fstp %st(0)" : "fstp st0";
 }
 
-std::vector<std::string> InstructionSet::bswap(const Register& operand, int widthBytes) const {
+std::vector<Emitted> InstructionSet::bswap(const Register& operand, int widthBytes) const {
     if (widthBytes == 2) {
         return {
-            ordered("rol", "rolw", reg(operand, 2), imm(8)),
-            ordered("and", "andq", reg(operand), immText("0xffff")),
+            written(ordered("rol", "rolw", reg(operand, 2), imm(8)), 2),
+            written(ordered("and", "andq", reg(operand), immText("0xffff")), 8),
         };
     }
-    return { "bswap " + reg(operand, widthBytes) };
+    return { written("bswap " + reg(operand, widthBytes), widthBytes) };
 }
 
-std::string InstructionSet::ctz(const Register& operand, int widthBytes) const {
+Emitted InstructionSet::ctz(const Register& operand, int widthBytes) const {
     const std::string spelled = reg(operand, widthBytes);
-    return binary("bsf", spelled, spelled, widthBytes);
+    return written(binary("bsf", spelled, spelled, widthBytes), widthBytes);
 }
 
 std::string InstructionSet::leave() const {
@@ -393,54 +405,56 @@ std::string InstructionSet::mov(const Register& from, const Register& to) const 
     return binary("mov", reg(to), reg(from), 8);
 }
 
-std::string InstructionSet::mov(const MemoryOperand& source, const Register& to) const {
-    return binary("mov", reg(to), mem(source), 8);
+Emitted InstructionSet::mov(const MemoryOperand& source, const Register& to) const {
+    return written(binary("mov", reg(to), mem(source), 8), 8);
 }
 
 std::string InstructionSet::mov(std::string constant, const Register& to) const {
     return binary("mov", reg(to), immText(constant), 8);
 }
 
-std::string InstructionSet::movDword(const MemoryOperand& source, const Register& dest) const {
-    return binary("mov", reg(dest, 4), sizedMem("dword ", source), 4);
+Emitted InstructionSet::movDword(const MemoryOperand& source, const Register& dest) const {
+    return written(binary("mov", reg(dest, 4), sizedMem("dword ", source), 4), 4);
 }
 
 std::string InstructionSet::movDword(const Register& source, const MemoryOperand& dest) const {
     return binary("mov", sizedMem("dword ", dest), reg(source, 4), 4);
 }
 
-std::string InstructionSet::loadByteSignExtend(const MemoryOperand& source, const Register& dest) const {
-    return extendLoad("movsx", "movsbq", "byte ", source, dest);
+Emitted InstructionSet::loadByteSignExtend(const MemoryOperand& source, const Register& dest) const {
+    return { extendLoad("movsx", "movsbq", "byte ", source, dest), { 1, type::sysv::GprExtend::Sign } };
 }
 
-std::string InstructionSet::loadByteZeroExtend(const MemoryOperand& source, const Register& dest) const {
-    return extendLoad("movzx", "movzbq", "byte ", source, dest);
+Emitted InstructionSet::loadByteZeroExtend(const MemoryOperand& source, const Register& dest) const {
+    return { extendLoad("movzx", "movzbq", "byte ", source, dest), { 1, type::sysv::GprExtend::Zero } };
 }
 
-std::string InstructionSet::loadWordSignExtend(const MemoryOperand& source, const Register& dest) const {
-    return extendLoad("movsx", "movswq", "word ", source, dest);
+Emitted InstructionSet::loadWordSignExtend(const MemoryOperand& source, const Register& dest) const {
+    return { extendLoad("movsx", "movswq", "word ", source, dest), { 2, type::sysv::GprExtend::Sign } };
 }
 
-std::string InstructionSet::loadWordZeroExtend(const MemoryOperand& source, const Register& dest) const {
-    return extendLoad("movzx", "movzwq", "word ", source, dest);
+Emitted InstructionSet::loadWordZeroExtend(const MemoryOperand& source, const Register& dest) const {
+    return { extendLoad("movzx", "movzwq", "word ", source, dest), { 2, type::sysv::GprExtend::Zero } };
 }
 
-std::string InstructionSet::loadDwordSignExtend(const MemoryOperand& source, const Register& dest) const {
-    return extendLoad("movsxd", "movslq", "dword ", source, dest);
+Emitted InstructionSet::loadDwordSignExtend(const MemoryOperand& source, const Register& dest) const {
+    return { extendLoad("movsxd", "movslq", "dword ", source, dest), { 4, type::sysv::GprExtend::Sign } };
 }
 
-std::string InstructionSet::signExtend(const Register& r, int fromBytes) const {
+Emitted InstructionSet::signExtend(const Register& r, int fromBytes) const {
+    const type::sysv::GprForm form { fromBytes, type::sysv::GprExtend::Sign };
     if (fromBytes == 4) {
-        return ordered("movsxd", "movslq", reg(r), reg(r, 4));
+        return { ordered("movsxd", "movslq", reg(r), reg(r, 4)), form };
     }
-    return ordered("movsx", fromBytes == 1 ? "movsbq" : "movswq", reg(r), reg(r, fromBytes));
+    return { ordered("movsx", fromBytes == 1 ? "movsbq" : "movswq", reg(r), reg(r, fromBytes)), form };
 }
 
-std::string InstructionSet::zeroExtend(const Register& r, int fromBytes) const {
+Emitted InstructionSet::zeroExtend(const Register& r, int fromBytes) const {
+    const type::sysv::GprForm form { fromBytes, type::sysv::GprExtend::Zero };
     if (fromBytes == 4) {
-        return binary("mov", reg(r, 4), reg(r, 4), 4);
+        return { binary("mov", reg(r, 4), reg(r, 4), 4), form };
     }
-    return ordered("movzx", fromBytes == 1 ? "movzbq" : "movzwq", reg(r), reg(r, fromBytes));
+    return { ordered("movzx", fromBytes == 1 ? "movzbq" : "movzwq", reg(r), reg(r, fromBytes)), form };
 }
 
 std::string InstructionSet::storeByte(const Register& source, const MemoryOperand& dest) const {
@@ -451,16 +465,16 @@ std::string InstructionSet::storeWord(const Register& source, const MemoryOperan
     return storeNarrow("word ", "movw", lowWordName(source), dest);
 }
 
-std::string InstructionSet::add(const Register& r, int constant) const {
-    return binary("add", reg(r), imm(constant), 8);
+Emitted InstructionSet::add(const Register& r, int constant) const {
+    return written(binary("add", reg(r), imm(constant), 8), 8);
 }
 
-std::string InstructionSet::sub(const Register& r, int constant) const {
-    return binary("sub", reg(r), imm(constant), 8);
+Emitted InstructionSet::sub(const Register& r, int constant) const {
+    return written(binary("sub", reg(r), imm(constant), 8), 8);
 }
 
-std::string InstructionSet::not_(const Register& r, int widthBytes) const {
-    return unary("not", reg(r, widthBytes), widthBytes);
+Emitted InstructionSet::not_(const Register& r, int widthBytes) const {
+    return written(unary("not", reg(r, widthBytes), widthBytes), widthBytes);
 }
 
 std::string InstructionSet::cmp(const Register& leftArgument, const Register& rightArgument,
@@ -472,28 +486,28 @@ std::string InstructionSet::cmp(const Register& argument, int constant, int widt
     return binary("cmp", reg(argument, widthBytes), imm(constant), widthBytes);
 }
 
-std::string InstructionSet::xor_(const Register& operand, const Register& result, int widthBytes) const {
-    return binary("xor", reg(result, widthBytes), reg(operand, widthBytes), widthBytes);
+Emitted InstructionSet::xor_(const Register& operand, const Register& result, int widthBytes) const {
+    return written(binary("xor", reg(result, widthBytes), reg(operand, widthBytes), widthBytes), widthBytes);
 }
 
-std::string InstructionSet::or_(const Register& operand, const Register& result, int widthBytes) const {
-    return binary("or", reg(result, widthBytes), reg(operand, widthBytes), widthBytes);
+Emitted InstructionSet::or_(const Register& operand, const Register& result, int widthBytes) const {
+    return written(binary("or", reg(result, widthBytes), reg(operand, widthBytes), widthBytes), widthBytes);
 }
 
-std::string InstructionSet::and_(const Register& operand, const Register& result, int widthBytes) const {
-    return binary("and", reg(result, widthBytes), reg(operand, widthBytes), widthBytes);
+Emitted InstructionSet::and_(const Register& operand, const Register& result, int widthBytes) const {
+    return written(binary("and", reg(result, widthBytes), reg(operand, widthBytes), widthBytes), widthBytes);
 }
 
-std::string InstructionSet::shl(const Register& result, int widthBytes) const {
-    return binary("shl", reg(result, widthBytes), decorateReg("cl"), widthBytes);
+Emitted InstructionSet::shl(const Register& result, int widthBytes) const {
+    return written(binary("shl", reg(result, widthBytes), decorateReg("cl"), widthBytes), widthBytes);
 }
 
-std::string InstructionSet::shr(const Register& result, int widthBytes) const {
-    return binary("sar", reg(result, widthBytes), decorateReg("cl"), widthBytes);
+Emitted InstructionSet::shr(const Register& result, int widthBytes) const {
+    return written(binary("sar", reg(result, widthBytes), decorateReg("cl"), widthBytes), widthBytes);
 }
 
-std::string InstructionSet::lshr(const Register& result, int widthBytes) const {
-    return binary("shr", reg(result, widthBytes), decorateReg("cl"), widthBytes);
+Emitted InstructionSet::lshr(const Register& result, int widthBytes) const {
+    return written(binary("shr", reg(result, widthBytes), decorateReg("cl"), widthBytes), widthBytes);
 }
 
 std::string InstructionSet::lshrImm(const Register& result, int amount) const {
@@ -512,32 +526,32 @@ std::string InstructionSet::shrd(const Register& source, const Register& dest) c
     return doubleShift("shrd", source, dest);
 }
 
-std::string InstructionSet::add(const Register& operand, const Register& result, int widthBytes) const {
-    return binary("add", reg(result, widthBytes), reg(operand, widthBytes), widthBytes);
+Emitted InstructionSet::add(const Register& operand, const Register& result, int widthBytes) const {
+    return written(binary("add", reg(result, widthBytes), reg(operand, widthBytes), widthBytes), widthBytes);
 }
 
 std::string InstructionSet::adc(const Register& operand, const Register& result) const {
     return binary("adc", reg(result), reg(operand), 8);
 }
 
-std::string InstructionSet::sub(const Register& operand, const Register& result, int widthBytes) const {
-    return binary("sub", reg(result, widthBytes), reg(operand, widthBytes), widthBytes);
+Emitted InstructionSet::sub(const Register& operand, const Register& result, int widthBytes) const {
+    return written(binary("sub", reg(result, widthBytes), reg(operand, widthBytes), widthBytes), widthBytes);
 }
 
 std::string InstructionSet::sbb(const Register& operand, const Register& result) const {
     return binary("sbb", reg(result), reg(operand), 8);
 }
 
-std::string InstructionSet::imul(const Register& operand, int widthBytes) const {
-    return unary("imul", reg(operand, widthBytes), widthBytes);
+Emitted InstructionSet::imul(const Register& operand, int widthBytes) const {
+    return written(unary("imul", reg(operand, widthBytes), widthBytes), widthBytes);
 }
 
-std::string InstructionSet::idiv(const Register& operand, int widthBytes) const {
-    return unary("idiv", reg(operand, widthBytes), widthBytes);
+Emitted InstructionSet::idiv(const Register& operand, int widthBytes) const {
+    return written(unary("idiv", reg(operand, widthBytes), widthBytes), widthBytes);
 }
 
-std::string InstructionSet::div(const Register& operand, int widthBytes) const {
-    return unary("div", reg(operand, widthBytes), widthBytes);
+Emitted InstructionSet::div(const Register& operand, int widthBytes) const {
+    return written(unary("div", reg(operand, widthBytes), widthBytes), widthBytes);
 }
 
 std::string InstructionSet::cdq() const {
@@ -548,16 +562,16 @@ std::string InstructionSet::cqo() const {
     return att() ? "cqto" : "cqo";
 }
 
-std::string InstructionSet::inc(const Register& operand, int widthBytes) const {
-    return unary("inc", reg(operand, widthBytes), widthBytes);
+Emitted InstructionSet::inc(const Register& operand, int widthBytes) const {
+    return written(unary("inc", reg(operand, widthBytes), widthBytes), widthBytes);
 }
 
-std::string InstructionSet::dec(const Register& operand, int widthBytes) const {
-    return unary("dec", reg(operand, widthBytes), widthBytes);
+Emitted InstructionSet::dec(const Register& operand, int widthBytes) const {
+    return written(unary("dec", reg(operand, widthBytes), widthBytes), widthBytes);
 }
 
-std::string InstructionSet::neg(const Register& operand, int widthBytes) const {
-    return unary("neg", reg(operand, widthBytes), widthBytes);
+Emitted InstructionSet::neg(const Register& operand, int widthBytes) const {
+    return written(unary("neg", reg(operand, widthBytes), widthBytes), widthBytes);
 }
 
 std::string InstructionSet::preamblePrefix() const {
