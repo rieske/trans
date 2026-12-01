@@ -25,7 +25,9 @@ class ProgramGenerator {
         std::string out = R"(int printf(const char *, ...);
 unsigned long opqBody(unsigned long x) { return x * 3 + 1; }
 void touchBody(unsigned *p, unsigned long *q) { *p = *p * 5 + 3; *q = *q * 7 + 1; }
+short mixBody(signed char a, short b, int c) { return (short)((unsigned)a * 3u + (unsigned)b - (unsigned)c); }
 unsigned long (*volatile opq)(unsigned long) = opqBody;
+short (*volatile mix)(signed char, short, int) = mixBody;
 void (*volatile touch)(unsigned *, unsigned long *) = touchBody;
 unsigned g[16] = { 3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5, 8, 9, 7, 9, 3 };
 unsigned long gl[16] = { 2, 7, 1, 8, 2, 8, 1, 8, 2, 8, 4, 5, 9, 0, 4, 5 };
@@ -76,7 +78,7 @@ int main(void) {
     }
 
     std::string expression(int depth) {
-        switch (between(0, depth < expressionDepthLimit ? 9 : 4)) {
+        switch (between(0, depth < expressionDepthLimit ? 10 : 4)) {
         case 0:
             return variable();
         case 1:
@@ -99,6 +101,12 @@ int main(void) {
         }
         case 8:
             return "opq(" + expression(depth + 1) + ")";
+        case 9: {
+            const std::string a = expression(depth + 1);
+            const std::string b = expression(depth + 1);
+            const std::string c = expression(depth + 1);
+            return "mix(" + a + ", " + b + ", " + c + ")";
+        }
         default: {
             const std::string operand = expression(depth + 1);
             return "(" + operand + " >> " + std::to_string(between(0, 7)) + ")";

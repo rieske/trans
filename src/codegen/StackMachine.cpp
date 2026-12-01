@@ -122,13 +122,13 @@ void StackMachine::startProcedure(const Procedure& procedure) {
         SysVArgAssignment asgn;
     };
     std::vector<IncomingRegArg> incomingRegArgs;
+    std::vector<IncomingRegArg> singleRegisterArgs;
     int localIndex{nextLocalWord};
     std::vector<const Value*> stackArgs;
     if (memoryReturn) {
         Value sret { procedure.sretId, localIndex, Type::INTEGRAL, MACHINE_WORD_SIZE };
         sretId_ = procedure.sretId;
         put(scopeStorage, scopeById, std::move(sret));
-        registers->bind(*integerArgRegs[0], resolve(sretId_));
         argCounts.integerRegs = 1;
         localIndex += 1;
     }
@@ -151,10 +151,8 @@ void StackMachine::startProcedure(const Procedure& procedure) {
         Value registerArgument = argument.withIndex(home);
         const int argumentId = registerArgument.id();
         put(scopeStorage, scopeById, std::move(registerArgument));
-        if (asgn.count == 1 && asgn.slots[0] == SysVArgSlot::IntegerReg
-                && argument.getClassification().gprExtend == type::sysv::GprExtend::None
-                && !memoryOnly(argument)) {
-            registers->bind(*integerArgRegs[asgn.indices[0]], resolve(argumentId));
+        if (asgn.count == 1 && asgn.slots[0] == SysVArgSlot::IntegerReg) {
+            singleRegisterArgs.push_back({ argumentId, asgn });
         } else {
             incomingRegArgs.push_back({ argumentId, asgn });
         }
@@ -205,7 +203,11 @@ void StackMachine::startProcedure(const Procedure& procedure) {
 
     // sret is not an IR value, so edge spills will not keep rdi. Home it before the body.
     if (memoryReturn) {
-        storeRegisterValue(*integerArgRegs[0]);
+        emitStore(*integerArgRegs[0], resolve(sretId_));
+    }
+
+    for (const auto& incoming : singleRegisterArgs) {
+        bindResult(*integerArgRegs[incoming.asgn.indices[0]], resolve(incoming.name));
     }
 
     for (const auto& incoming : incomingRegArgs) {
@@ -232,10 +234,6 @@ void StackMachine::startProcedure(const Procedure& procedure) {
                 sysvNamedGpOffset(argCounts),
                 sysvNamedFpOffset(argCounts),
         };
-    }
-
-    for (const auto& incoming : incomingRegArgs) {
-        bindGprExtended(resolve(incoming.name));
     }
 }
 

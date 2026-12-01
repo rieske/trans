@@ -719,6 +719,29 @@ TEST_F(StackMachineTest, dereference_narrowLoadIsNotExtendedAgain) {
     expectRegisterContains(rbx, c);
 }
 
+TEST_F(StackMachineTest, narrowRegisterParameterIsExtendedInItsArgumentRegister) {
+    StackMachine stackMachine { &assemblyCode, att, *registers, names };
+    Value n = narrow("n", 0, 4, type::sysv::GprExtend::Sign);
+
+    stackMachine.startProcedure(testProc("proc", { }, { n }));
+
+    EXPECT_THAT(assemblyCode.str(), testing::HasSubstr("\tmovslq %edi, %rdi\n"));
+    expectRegisterContains(registers->getIntegerArgumentRegisters()[0], n);
+}
+
+TEST_F(StackMachineTest, narrowReturnValueIsExtendedInRax) {
+    StackMachine stackMachine { &assemblyCode, att, *registers, names };
+    Value r = narrow("r", 0, 1, type::sysv::GprExtend::Sign);
+    stackMachine.startProcedure(testProc("proc", { r }, { }));
+    stackMachine.callProcedure(n("f"));
+    assemblyCode.str("");
+
+    stackMachine.emit(ir::retrieve(r.id()));
+
+    expectCode("\tmovsbq %al, %rax\n");
+    expectRegisterContains(rax, r);
+}
+
 TEST_F(StackMachineTest, add_reg_reg) {
     // given
     registers->bind(*rax, v1);

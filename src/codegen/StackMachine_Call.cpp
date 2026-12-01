@@ -72,12 +72,6 @@ type::sysv::GprForm StackMachine::loadWord(Value& symbol, int wordIndex, Registe
     return loadPromotedFrom(homeOperand(symbol, spDelta, wordIndex * MACHINE_WORD_SIZE), symbol, dest);
 }
 
-void StackMachine::bindGprExtended(Value& symbol) {
-    if (symbol.getClassification().gprExtend != type::sysv::GprExtend::None && !memoryOnly(symbol)) {
-        assignRegisterTo(symbol);
-    }
-}
-
 void StackMachine::copyWords(Value& source, Value& destination) {
     const int words = type::object_abi::valueWords(destination.getSizeInBytes());
     Register& reg = get64BitRegister();
@@ -192,6 +186,9 @@ int StackMachine::emitCallArguments(std::size_t firstReg) {
                 continue;
             }
             Register& dest = *integerArgRegs[ra.asgn.indices[static_cast<std::size_t>(i)]];
+            if (const Value* held = registers->valueIn(dest); held && held->id() == ra.value->id()) {
+                continue;
+            }
             storeRegisterValue(dest);
             loadWord(*ra.value, i, dest);
         }
@@ -347,6 +344,10 @@ void StackMachine::retrieveProcedureReturnValue(int returnSymbolName, bool memor
     }
     Value& returnSymbol = resolve(returnSymbolName);
     const type::sysv::Classification cls = returnSymbol.getClassification();
+    if (cls.gprExtend != type::sysv::GprExtend::None) {
+        bindResult(registers->getRetrievalRegister(), returnSymbol);
+        return;
+    }
     if (cls.inRegisters()) {
         const std::vector<Register*> retRegs = integerReturnRegs();
         int gpI = 0;
@@ -354,7 +355,6 @@ void StackMachine::retrieveProcedureReturnValue(int returnSymbolName, bool memor
         for (int i = 0; i < cls.count; ++i) {
             if (type::sysv::isInteger(cls.eightbytes[static_cast<std::size_t>(i)])) {
                 storeWord(integerReturnReg(gpI), returnSymbol, i);
-                bindGprExtended(returnSymbol);
                 ++gpI;
             } else {
                 storeEightbyteFromXmm(sseI, returnSymbol, i, retRegs);

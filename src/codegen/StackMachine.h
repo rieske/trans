@@ -139,7 +139,6 @@ private:
     void emitCall(bool indirect, int target, int memoryReturnDest);
     void leaFrameOrGlobal(Value& symbol, Register& dest, int spDelta);
     type::sysv::GprForm loadWord(Value& symbol, int wordIndex, Register& dest, int spDelta = 0);
-    void bindGprExtended(Value& symbol);
     void storeWord(Register& source, Value& symbol, int wordIndex);
     void copyWords(Value& source, Value& destination);
     // Exact-size copies (not ceil-to-word). Required for packed objects and sret.

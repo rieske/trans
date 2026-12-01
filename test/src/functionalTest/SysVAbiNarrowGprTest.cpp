@@ -70,6 +70,9 @@ constexpr const char* kNarrowGprLibTrans = R"prg(
         unsigned take_ui(unsigned u) {
             return u;
         }
+        long take_si(int i) {
+            return i;
+        }
     )prg";
 
 constexpr const char* kNarrowGprMainGcc = R"prg(
@@ -83,6 +86,85 @@ constexpr const char* kNarrowGprMainGcc = R"prg(
             return 0;
         }
     )prg";
+
+// Narrow arguments and return values whose upper register bits are not extended.
+constexpr const char* kDirtyArgsMainGcc = R"prg(
+        int printf(const char *, ...);
+        int call_dirty_uc(void);
+        int call_dirty_sc(void);
+        int call_dirty_us(void);
+        long call_dirty_si(void);
+        __asm__(
+            ".text\n"
+            ".globl call_dirty_uc\n"
+            "call_dirty_uc:\n"
+            "  movabsq $0x1234567890abcdff, %rdi\n"
+            "  jmp take_uc\n"
+            ".globl call_dirty_sc\n"
+            "call_dirty_sc:\n"
+            "  movabsq $0x1234567890abcdff, %rdi\n"
+            "  jmp take_sc\n"
+            ".globl call_dirty_us\n"
+            "call_dirty_us:\n"
+            "  movabsq $0x1234567890abffff, %rdi\n"
+            "  jmp take_us\n"
+            ".globl call_dirty_si\n"
+            "call_dirty_si:\n"
+            "  movabsq $0x12345678ffffffff, %rdi\n"
+            "  jmp take_si\n"
+        );
+        int main(void) {
+            printf("%d %d %d %ld", call_dirty_uc(), call_dirty_sc(), call_dirty_us(), call_dirty_si());
+            return 0;
+        }
+    )prg";
+
+constexpr const char* kDirtyReturnsLibGcc = R"prg(
+        signed char ret_sc(void);
+        unsigned short ret_us(void);
+        int ret_si(void);
+        __asm__(
+            ".text\n"
+            ".globl ret_sc\n"
+            "ret_sc:\n"
+            "  movabsq $0x1234567890abcd80, %rax\n"
+            "  ret\n"
+            ".globl ret_us\n"
+            "ret_us:\n"
+            "  movabsq $0x1234567890abfffe, %rax\n"
+            "  ret\n"
+            ".globl ret_si\n"
+            "ret_si:\n"
+            "  movabsq $0x12345678fffffffe, %rax\n"
+            "  ret\n"
+        );
+    )prg";
+
+constexpr const char* kDirtyReturnsMainTrans = R"prg(
+        int printf(const char *, ...);
+        signed char ret_sc(void);
+        unsigned short ret_us(void);
+        int ret_si(void);
+        int main(void) {
+            long a = ret_sc();
+            long b = ret_us();
+            long c = ret_si();
+            printf("%ld %ld %ld", a, b, c);
+            return 0;
+        }
+    )prg";
+
+TEST(SysVAbi, narrowArgumentsAreExtendedByTheTransCallee) {
+    ASSERT_NO_FATAL_FAILURE(linkRunExpect(
+            "sysv_narrow_dirty_args", Compiler::Trans, Compiler::Gcc,
+            kNarrowGprLibTrans, kDirtyArgsMainGcc, "255 -1 65535 -1"));
+}
+
+TEST(SysVAbi, narrowReturnValuesAreExtendedByTheTransCaller) {
+    ASSERT_NO_FATAL_FAILURE(linkRunExpect(
+            "sysv_narrow_dirty_returns", Compiler::Gcc, Compiler::Trans,
+            kDirtyReturnsLibGcc, kDirtyReturnsMainTrans, "-128 65534 -2"));
+}
 
 TEST(SysVAbi, narrowGprExtend_transCallsGcc) {
     ASSERT_NO_FATAL_FAILURE(linkRunExpect(
