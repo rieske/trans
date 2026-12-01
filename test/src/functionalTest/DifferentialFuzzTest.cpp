@@ -38,7 +38,8 @@ unsigned long (*volatile restore)(void) = restoreBody;
 int main(void) {
 )";
         for (int i = 0; i < variableCount; ++i) {
-            const std::string type = choose({ "unsigned", "unsigned long", "unsigned char", "unsigned short" });
+            const std::string type = choose({ "unsigned", "unsigned long", "unsigned char", "unsigned short",
+                    "signed char", "short", "int" });
             const std::string init = std::to_string(between(0, 100));
             out += "  " + type + " v" + std::to_string(i) + " = (" + type + ")opq(" + init + ");\n";
         }
@@ -46,7 +47,7 @@ int main(void) {
         out += "  unsigned *pa = &ua;\n  unsigned long *pb = " + pbTarget + ";\n";
         out += "  unsigned la[4] = { 0, 0, 0, 0 };\n  unsigned long lb[4] = { 0, 0, 0, 0 };\n";
         out += "  " + zType + " z = 9;\n  pz = &z;\n";
-        out += "  unsigned long w0 = 1;\n  unsigned w1 = 2;\n  unsigned char w2 = 3;\n";
+        out += "  unsigned long w0 = 1;\n  unsigned short w1 = 65535;\n  unsigned char w2 = 255;\n";
         const int statementCount = between(10, 30);
         for (int i = 0; i < statementCount; ++i) {
             out += statement(0);
@@ -55,7 +56,7 @@ int main(void) {
         for (int i = 0; i < variableCount; ++i) {
             out += "  printf(\"%lu \", (unsigned long)v" + std::to_string(i) + ");\n";
         }
-        out += "  printf(\"%lu %u %u \", w0, w1, (unsigned)w2);\n";
+        out += "  printf(\"%lu %u %u \", w0, (unsigned)w1, (unsigned)w2);\n";
         out += "  printf(\"%u %lu %u %u %u %u %lu %lu %lu %lu %u %lu %lu\\n\", ua, ub, la[0], la[1], la[2], la[3],"
                " lb[0], lb[1], lb[2], lb[3], gu, gul, h);\n  return 0;\n}\n";
         return out;
@@ -189,7 +190,7 @@ int main(void) {
             if (depth < 2 && between(0, 1)) {
                 const std::string step = choose({ "++", "--" });
                 const std::string body = block(depth, 3);
-                return indent + "if ((" + step + w + ") & 1) {\n" + body + indent + "}\n";
+                return indent + "if (" + step + w + ") {\n" + body + indent + "}\n";
             }
             const std::string target = lvalue();
             const std::string op = choose({ "=", "+=", "^=", "|=" });

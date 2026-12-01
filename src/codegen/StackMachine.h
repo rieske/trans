@@ -258,7 +258,6 @@ private:
     void loadPromotedFrom(const MemoryOperand& source, const Value& typed, Register& dest);
     void loadPromoted(Value& symbol, Register& dest);
     void storeObject(Register& source, const MemoryOperand& dest, int n);
-    void storeObject(Register& source, Value& symbol, int spDelta = 0);
     void copyToRegister(Value& symbol, Register& dest);
     void canonicalize(Register& reg, Value& symbol);
     Register& materialize(Value& symbol);

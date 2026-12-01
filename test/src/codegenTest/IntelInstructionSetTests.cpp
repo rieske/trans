@@ -82,4 +82,14 @@ TEST(IntelInstructionSet, emitsDwordIntegerOps) {
     EXPECT_THAT(instructions.cdq(), Eq("cdq"));
 }
 
+TEST(IntelInstructionSet, extendsInARegister) {
+    Register reg { "rax" };
+    EXPECT_THAT(instructions.signExtend(reg, 1), Eq("movsx rax, al"));
+    EXPECT_THAT(instructions.zeroExtend(reg, 1), Eq("movzx rax, al"));
+    EXPECT_THAT(instructions.signExtend(reg, 2), Eq("movsx rax, ax"));
+    EXPECT_THAT(instructions.zeroExtend(reg, 2), Eq("movzx rax, ax"));
+    EXPECT_THAT(instructions.signExtend(reg, 4), Eq("movsxd rax, eax"));
+    EXPECT_THAT(instructions.zeroExtend(reg, 4), Eq("mov eax, eax"));
+}
+
 } // namespace

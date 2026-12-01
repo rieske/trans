@@ -103,6 +103,21 @@ protected:
         EXPECT_TRUE(holds(reg, val));
     }
 
+    void expectAddResultExtendedWith(int size, type::sysv::GprExtend ext, const std::string& extend) {
+        type::sysv::Classification cls = type::sysv::integerScalar(size);
+        cls.gprExtend = ext;
+        Value a { names.intern("a"), 0, Type::INTEGRAL, size, cls };
+        Value b { names.intern("b"), 1, Type::INTEGRAL, size, cls };
+        Value r { names.intern("r"), 2, Type::INTEGRAL, size, cls };
+        registers->bind(*rax, a);
+        registers->bind(*rbx, b);
+        StackMachine stackMachine { &assemblyCode, att, *registers, names };
+        stackMachine.setScope({ a, b, r });
+        stackMachine.add(a.id(), b.id(), r.id());
+        expectCode("\tmovq %rax, %rcx\n\taddl %ebx, %ecx\n\t" + extend + "\n");
+        expectRegisterContains(rcx, r);
+    }
+
     Procedure testProc(std::string name, std::vector<Value> locals = {}, std::vector<Value> args = {},
             bool memoryReturn = false, bool variadic = false) {
         Procedure procedure;
@@ -654,6 +669,14 @@ TEST_F(StackMachineTest, sub_mem_mem) {
             "\tsubq %rbx, %rax\n");
 
     expectRegisterContains(rax, v3);
+}
+
+TEST_F(StackMachineTest, add_signedIntResultIsSignExtendedInItsRegister) {
+    expectAddResultExtendedWith(4, type::sysv::GprExtend::Sign, "movslq %ecx, %rcx");
+}
+
+TEST_F(StackMachineTest, add_unsignedCharResultIsZeroExtendedInItsRegister) {
+    expectAddResultExtendedWith(1, type::sysv::GprExtend::Zero, "movzbq %cl, %rcx");
 }
 
 TEST_F(StackMachineTest, add_reg_reg) {

@@ -36,11 +36,12 @@ Register& StackMachine::materializeExcluding(Value& symbol, Register& exclude) {
 }
 
 void StackMachine::canonicalize(Register& reg, Value& symbol) {
-    if (symbol.getClassification().gprExtend == type::sysv::GprExtend::None) {
-        return;
+    const type::sysv::GprExtend ext = symbol.getClassification().gprExtend;
+    if (ext == type::sysv::GprExtend::Sign) {
+        assembly << instructionSet->signExtend(reg, symbol.getSizeInBytes());
+    } else if (ext == type::sysv::GprExtend::Zero) {
+        assembly << instructionSet->zeroExtend(reg, symbol.getSizeInBytes());
     }
-    storeObject(reg, symbol);
-    loadPromoted(symbol, reg);
 }
 
 void StackMachine::emitGprBinary(Value& left, Value& right, Value& result, WideIntegerOp op) {

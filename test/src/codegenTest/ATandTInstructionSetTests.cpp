@@ -60,6 +60,16 @@ TEST(ATandTInstructionSet, emitsNarrowExtends) {
     EXPECT_THAT(instructions.loadWordZeroExtend(MemoryOperand::at(addr, 0), dest), Eq("movzwq (%rax), %rbx"));
 }
 
+TEST(ATandTInstructionSet, extendsInARegister) {
+    Register reg { "rax" };
+    EXPECT_THAT(instructions.signExtend(reg, 1), Eq("movsbq %al, %rax"));
+    EXPECT_THAT(instructions.zeroExtend(reg, 1), Eq("movzbq %al, %rax"));
+    EXPECT_THAT(instructions.signExtend(reg, 2), Eq("movswq %ax, %rax"));
+    EXPECT_THAT(instructions.zeroExtend(reg, 2), Eq("movzwq %ax, %rax"));
+    EXPECT_THAT(instructions.signExtend(reg, 4), Eq("movslq %eax, %rax"));
+    EXPECT_THAT(instructions.zeroExtend(reg, 4), Eq("movl %eax, %eax"));
+}
+
 TEST(ATandTInstructionSet, emitsQuadSubtract) {
     Register reg { "reg" };
     EXPECT_THAT(instructions.sub(reg, 42), Eq("subq $42, %reg"));

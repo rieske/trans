@@ -399,7 +399,7 @@ void StackMachine::emitStore(Register& source, Value& symbol) {
         assembly << instructionSet->movDword(source, homeOperand(symbol, 0));
         return;
     }
-    storeObject(source, symbol);
+    storeObject(source, homeOperand(symbol, 0), symbol.getSizeInBytes());
 }
 
 // Bind a freshly computed result to its destination symbol. Memory-only values (globals, volatile):
@@ -409,9 +409,6 @@ void StackMachine::bindResult(Register& reg, Value& result) {
     if (memoryOnly(result)) {
         emitStore(reg, result);
         return;
-    }
-    if (const Register* previous = registers->registerOf(result)) {
-        registers->unbind(*previous);
     }
     canonicalize(reg, result);
     registers->bind(reg, result);
