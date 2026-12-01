@@ -56,10 +56,6 @@ void StackMachine::storeObject(Register& source, const MemoryOperand& dest, int 
     }
 }
 
-void StackMachine::storeObject(Register& source, Value& symbol, int spDelta) {
-    storeObject(source, homeOperand(symbol, spDelta), symbol.getSizeInBytes());
-}
-
 void StackMachine::loadPromotedFrom(const MemoryOperand& source, const Value& typed, Register& dest) {
     const type::sysv::GprExtend ext = typed.getClassification().gprExtend;
     if (ext == type::sysv::GprExtend::None) {
@@ -82,12 +78,9 @@ void StackMachine::loadWord(Value& symbol, int wordIndex, Register& dest, int sp
 }
 
 void StackMachine::bindGprExtended(Value& symbol) {
-    if (symbol.getClassification().gprExtend == type::sysv::GprExtend::None) {
-        return;
+    if (symbol.getClassification().gprExtend != type::sysv::GprExtend::None && !memoryOnly(symbol)) {
+        assignRegisterTo(symbol);
     }
-    Register& dest = get64BitRegister();
-    loadWord(symbol, 0, dest);
-    bindResult(dest, symbol);
 }
 
 void StackMachine::copyWords(Value& source, Value& destination) {

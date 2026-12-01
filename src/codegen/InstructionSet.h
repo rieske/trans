@@ -156,6 +156,8 @@ public:
     std::string loadWordSignExtend(const MemoryOperand& source, const Register& dest) const;
     std::string loadWordZeroExtend(const MemoryOperand& source, const Register& dest) const;
     std::string loadDwordSignExtend(const MemoryOperand& source, const Register& dest) const;
+    std::string signExtend(const Register& r, int fromBytes) const;
+    std::string zeroExtend(const Register& r, int fromBytes) const;
     std::string storeByte(const Register& source, const MemoryOperand& dest) const;
     std::string storeWord(const Register& source, const MemoryOperand& dest) const;
 

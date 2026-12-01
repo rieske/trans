@@ -350,7 +350,7 @@ std::string InstructionSet::fstpSt0() const {
 std::vector<std::string> InstructionSet::bswap(const Register& operand, int widthBytes) const {
     if (widthBytes == 2) {
         return {
-            ordered("rol", "rolw", decorateReg(lowWordName(operand)), imm(8)),
+            ordered("rol", "rolw", reg(operand, 2), imm(8)),
             ordered("and", "andq", reg(operand), immText("0xffff")),
         };
     }
@@ -427,6 +427,20 @@ std::string InstructionSet::loadWordZeroExtend(const MemoryOperand& source, cons
 
 std::string InstructionSet::loadDwordSignExtend(const MemoryOperand& source, const Register& dest) const {
     return extendLoad("movsxd", "movslq", "dword ", source, dest);
+}
+
+std::string InstructionSet::signExtend(const Register& r, int fromBytes) const {
+    if (fromBytes == 4) {
+        return ordered("movsxd", "movslq", reg(r), reg(r, 4));
+    }
+    return ordered("movsx", fromBytes == 1 ? "movsbq" : "movswq", reg(r), reg(r, fromBytes));
+}
+
+std::string InstructionSet::zeroExtend(const Register& r, int fromBytes) const {
+    if (fromBytes == 4) {
+        return binary("mov", reg(r, 4), reg(r, 4), 4);
+    }
+    return ordered("movzx", fromBytes == 1 ? "movzbq" : "movzwq", reg(r), reg(r, fromBytes));
 }
 
 std::string InstructionSet::storeByte(const Register& source, const MemoryOperand& dest) const {

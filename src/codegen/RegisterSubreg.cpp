@@ -55,7 +55,9 @@ std::string lowDwordName(const Register& reg) {
 }
 
 std::string gprName(const Register& reg, int widthBytes) {
-    return widthBytes == 4 ? lowDwordName(reg) : reg.getName();
+    return widthBytes == 1 ? lowByteName(reg)
+            : widthBytes == 2 ? lowWordName(reg)
+            : widthBytes == 4 ? lowDwordName(reg) : reg.getName();
 }
 
 } // namespace codegen
