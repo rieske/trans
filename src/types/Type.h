@@ -168,6 +168,7 @@ public:
     bool isVolatile() const;
     // Drop top-level const/volatile (C ignores them on function parameters).
     Type withoutTopLevelQualifiers() const;
+    std::vector<Qualifier> topLevelQualifiers() const;
     // Add top-level const/volatile onto a copy. restrict is ignored.
     Type withQualifiers(const std::vector<Qualifier>& qualifiers) const;
 

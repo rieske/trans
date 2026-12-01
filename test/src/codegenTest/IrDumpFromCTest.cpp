@@ -680,6 +680,22 @@ TEST(IrDumpFromC, nestedMemberReadLoadsOnlyTheMember) {
     EXPECT_EQ(countSubstr(dump, " := *"), 1);
 }
 
+TEST(IrDumpFromC, memberReadsOfAVolatileStructAreKeptAtO1) {
+    const char* src = "typedef int A[2]; struct S { int a; int b[2]; }; volatile struct S vs; volatile struct S *vsp;\n"
+                      "struct T { volatile A m; volatile struct { int a; }; } t;\n"
+                      "void f(void) { vs.a; } void g(void) { vsp->a; } void h(void) { vs.b[1]; }\n"
+                      "void m(void) { t.m[1]; } void n(void) { t.a; }\n";
+    const auto ir = compileToIr(src, 1);
+    for (const char* name : { "f", "g", "h", "m", "n" }) {
+        EXPECT_THAT(procedureDump(ir, name), HasSubstr(" := *$t")) << name;
+    }
+}
+
+TEST(IrDumpFromC, elementReadsOfAQualifiedArrayTypedefAreKeptAtO1) {
+    const char* src = "typedef int A[2]; volatile A x; void f(void) { x[1]; }\n";
+    EXPECT_THAT(procedureDump(compileToIr(src, 1), "f"), HasSubstr(" := *$t"));
+}
+
 TEST(IrDumpFromC, starPrefixAssignStoresThroughIncrementedPointer) {
     const char* src = "void f(int *p) { *++p = 9; }\n";
     EXPECT_THAT(compileToIr(src, 0), StrEq(

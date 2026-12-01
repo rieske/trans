@@ -957,6 +957,14 @@ TEST(Type, compositeNestedArrayAndPointerToArray) {
     EXPECT_THAT(pMerged->sameQualifiedType(pFour), IsTrue());
 }
 
+TEST(Type, qualifyingAnArrayQualifiesItsElements) {
+    using namespace type;
+    const Type qualified = array(signedInteger(), 2).withQualifiers({ Qualifier::CONST, Qualifier::VOLATILE });
+    EXPECT_THAT(qualified.sameQualifiedType(array(signedInteger({ Qualifier::CONST, Qualifier::VOLATILE }), 2)), IsTrue());
+    const Type nested = incompleteArray(array(signedInteger(), 2)).withQualifiers({ Qualifier::VOLATILE });
+    EXPECT_THAT(nested.sameQualifiedType(incompleteArray(array(signedInteger({ Qualifier::VOLATILE }), 2))), IsTrue());
+}
+
 TEST(Type, withQualifiersSetsConstAndVolatile) {
     using namespace type;
     auto i = signedInteger();

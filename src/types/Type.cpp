@@ -159,6 +159,10 @@ Type complexLongDouble(const std::vector<Qualifier>& qualifiers) {
 }
 
 void Type::applyQualifiers(const std::vector<Qualifier>& qualifiers) {
+    if (auto* arr = std::get_if<ArrayPayload>(&_payload)) {
+        arr->element = std::make_shared<Type>(arr->element->withQualifiers(qualifiers));
+        return;
+    }
     for (const auto& qualifier : qualifiers) {
         switch (qualifier) {
             case Qualifier::CONST:
@@ -279,6 +283,17 @@ Type Type::withoutTopLevelQualifiers() const {
     t._const = false;
     t._volatile = false;
     return t;
+}
+
+std::vector<Qualifier> Type::topLevelQualifiers() const {
+    std::vector<Qualifier> qualifiers;
+    if (isConst()) {
+        qualifiers.push_back(Qualifier::CONST);
+    }
+    if (isVolatile()) {
+        qualifiers.push_back(Qualifier::VOLATILE);
+    }
+    return qualifiers;
 }
 
 Type Type::withQualifiers(const std::vector<Qualifier>& qualifiers) const {

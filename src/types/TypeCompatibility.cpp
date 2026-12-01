@@ -82,17 +82,6 @@ bool sameShape(const Type& a, const Type& b, bool matchQualifiers, ArrayBound bo
             matchQualifiers, bounds);
 }
 
-std::vector<Qualifier> topQualifiers(const Type& t) {
-    std::vector<Qualifier> quals;
-    if (t.isConst()) {
-        quals.push_back(Qualifier::CONST);
-    }
-    if (t.isVolatile()) {
-        quals.push_back(Qualifier::VOLATILE);
-    }
-    return quals;
-}
-
 Type makeComposite(const Type& a, const Type& b) {
     switch (a.kind()) {
     case TypeKind::Array: {
@@ -116,10 +105,10 @@ Type makeComposite(const Type& a, const Type& b) {
         } else if (!b.isIncompleteArray()) {
             result = array(element, b.getArraySize());
         }
-        return result.withQualifiers(topQualifiers(a));
+        return result.withQualifiers(a.topLevelQualifiers());
     }
     case TypeKind::Pointer:
-        return pointer(makeComposite(a.dereference(), b.dereference()), topQualifiers(a));
+        return pointer(makeComposite(a.dereference(), b.dereference()), a.topLevelQualifiers());
     case TypeKind::Function: {
         const Function& fa = a.getFunction();
         const Function& fb = b.getFunction();
@@ -131,7 +120,7 @@ Type makeComposite(const Type& a, const Type& b) {
             args.push_back(makeComposite(aa[i], ba[i]));
         }
         return function(makeComposite(fa.getReturnType(), fb.getReturnType()), args, fa.isVariadic())
-                .withQualifiers(topQualifiers(a));
+                .withQualifiers(a.topLevelQualifiers());
     }
     default:
         return a;

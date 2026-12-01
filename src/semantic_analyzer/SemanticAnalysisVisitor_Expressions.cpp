@@ -159,24 +159,23 @@ void SemanticAnalysisVisitor::visit(ast::MemberAccess& memberAccess) {
                 memberAccess.getContext());
         return;
     }
-    const type::Type addrType = found->type.isArray()
-            ? type::pointer(found->type.getElementType())
-            : type::pointer(found->type);
+    const type::Type memberType = type::accessedMemberType(*record, found->type);
+    const type::Type addrType = memberType.isArray() ? memberType.decayArray() : type::pointer(memberType);
     const auto& fieldAddr = symbolTable.createTemporarySymbol(addrType);
     memberAccess.setLvalueSymbol(annotations(), fieldAddr);
     symbols::FieldPlan fieldPlan;
     fieldPlan.fieldOffsetBytes = found->offsetBytes;
     fieldPlan.bitField = found->bitField;
     annotations().setAddressPlan(&memberAccess, symbols::AddressPlan { fieldPlan });
-    if (found->type.isArray()) {
-        memberAccess.setAggregateAddressResult(annotations(), fieldAddr, found->type);
+    if (memberType.isArray()) {
+        memberAccess.setAggregateAddressResult(annotations(), fieldAddr, memberType);
     } else {
         const type::Type valueType = found->bitField
-                ? type::promoteBitField(*found->bitField, found->type)
-                : found->type;
+                ? type::promoteBitField(*found->bitField, memberType)
+                : memberType;
         memberAccess.setTypeAndResult(annotations(), symbolTable.createTemporarySymbol(valueType));
         if (found->bitField) {
-            memberAccess.setType(found->type);
+            memberAccess.setType(memberType);
         }
     }
 }

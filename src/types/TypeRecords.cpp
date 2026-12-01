@@ -174,6 +174,7 @@ std::optional<MemberPath> lookupMemberPath(const Type& record, const std::string
         }
         if (member->name.empty() && member->type.isRecord()) {
             if (auto nested = lookupMemberPath(member->type, name)) {
+                nested->member.type = accessedMemberType(member->type, nested->member.type);
                 nested->member.offsetBytes += member->offsetBytes;
                 nested->indices.insert(nested->indices.begin(), i);
                 return nested;

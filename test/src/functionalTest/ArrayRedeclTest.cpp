@@ -25,6 +25,20 @@ TEST(Compiler, externIncompleteArrayThenCompleteDefinition) {
     program.runAndExpect("1 0");
 }
 
+TEST(Compiler, qualifiedArrayTypedefRedeclaresTheSameArray) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        typedef int A[2];
+        extern volatile A x;
+        volatile int x[2] = { 3, 4 };
+        int main(void) {
+            printf("%d %d", x[0], x[1]);
+            return 0;
+        }
+    )prg"};
+    program.compile();
+    program.runAndExpect("3 4");
+}
+
 TEST(Compiler, completeArrayThenExternIncomplete) {
     SourceProgram program{R"prg(int printf(const char *, ...);
         char a[4];
