@@ -604,6 +604,11 @@ TEST(IrDumpFromC, starPostfixAssignStoresThroughSavedPointer) {
             "ENDPROC f\n"));
 }
 
+TEST(IrDumpFromC, prefixIncrementInALoopConditionUpdatesTheLocalInPlaceAtO1) {
+    const char* src = "int f(int n) { int i = 0; while (++i < n) {} return i; }\n";
+    EXPECT_THAT(procedureDump(compileToIr(src, 1), "f"), HasSubstr("\tINC L$loc1_i\n\tCMP L$loc1_i, L$loc1_n\n"));
+}
+
 TEST(IrDumpFromC, volatileTargetResultsAreUnqualifiedAtO1) {
     const char* src = "volatile int v; void f(int e) { v = e; v += e; ++v; v++; }\n";
     EXPECT_THAT(procedureDump(compileToIr(src, 1), "f"), StrEq(

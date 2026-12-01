@@ -1964,14 +1964,14 @@ void coalesceCopies(Procedure& procedure, const std::unordered_map<int, Value>& 
     std::vector<char> dropped(body.size(), 0);
     const auto coalescible = [&](std::size_t j) -> std::optional<std::size_t> {
         const Instruction& copy = body[j];
-        if (copy.op != Op::Assign || copy.imm != 0) {
+        if (copy.op != Op::Assign || copy.imm != 0 || copy.arg0 == copy.result) {
             return std::nullopt;
         }
         const int temp = copy.arg0;
         const int dest = copy.result;
         const Value* tempValue = findValue(values, temp);
         if (!tempValue || !tempValue->isExpressionTemp() || tempValue->isVolatile()
-                || addressTaken.count(temp) != 0 || lastRef.at(temp) != j) {
+                || addressTaken.count(temp) != 0) {
             return std::nullopt;
         }
         const auto first = firstSeen.find(temp);
@@ -1991,11 +1991,20 @@ void coalesceCopies(Procedure& procedure, const std::unordered_map<int, Value>& 
         if (destValue->isVolatile() || !sameShape(*tempValue, *destValue)) {
             return std::nullopt;
         }
-        if (barriersBefore[j] != barriersBefore[i]) {
+        const std::size_t last = lastRef.at(temp);
+        if (barriersBefore[last] != barriersBefore[i]) {
             return std::nullopt;
         }
         const bool memoryVisible = global || addressTaken.count(dest) != 0;
         if (memoryVisible && memoryOpsBefore[j] != memoryOpsBefore[i + 1]) {
+            return std::nullopt;
+        }
+        const auto redefines = [&](const Instruction& inst) {
+            SymbolRefs refs;
+            collectSymbolRefs(inst, refs);
+            return std::ranges::contains(refs.defs, temp) || std::ranges::contains(refs.defs, dest);
+        };
+        if (last != j && (memoryVisible || std::any_of(body.begin() + j + 1, body.begin() + last + 1, redefines))) {
             return std::nullopt;
         }
         if (const auto seen = lastSeen.find(dest); seen != lastSeen.end() && seen->second > i) {
@@ -2016,11 +2025,12 @@ void coalesceCopies(Procedure& procedure, const std::unordered_map<int, Value>& 
         if (const auto start = coalescible(j)) {
             const int temp = body[j].arg0;
             const int dest = body[j].result;
-            for (std::size_t k = *start; k < j; ++k) {
+            const std::size_t last = lastRef.at(temp);
+            for (std::size_t k = *start; k <= last; ++k) {
                 renameValue(body[k], temp, dest);
                 dropped[k] |= body[k].op == Op::Assign && body[k].imm == 0 && body[k].arg0 == body[k].result;
             }
-            dropped[j] = 1;
+            lastRef[dest] = std::max(lastRef[dest], last);
             coalesced.insert(temp);
             auto& first = firstSeen.try_emplace(dest, *start).first->second;
             first = std::min(first, *start);
