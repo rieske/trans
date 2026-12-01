@@ -405,12 +405,19 @@ void StackMachine::emitStore(Register& source, Value& symbol) {
 // Bind a freshly computed result to its destination symbol. Memory-only values (globals, volatile):
 // commit to memory; never attach a register to such a Value (loads use scratch only).
 // Locals/temps use register residence and lazy write-back.
-void StackMachine::bindResult(Register& reg, Value& result) {
+void StackMachine::bindResult(Register& reg, Value& result, type::sysv::GprForm held) {
     if (memoryOnly(result)) {
         emitStore(reg, result);
         return;
     }
-    canonicalize(reg, result);
+    if (!type::sysv::alreadyExtended(held, gprForm(result))) {
+        const type::sysv::GprExtend ext = result.getClassification().gprExtend;
+        if (ext == type::sysv::GprExtend::Sign) {
+            assembly << instructionSet->signExtend(reg, result.getSizeInBytes());
+        } else if (ext == type::sysv::GprExtend::Zero) {
+            assembly << instructionSet->zeroExtend(reg, result.getSizeInBytes());
+        }
+    }
     registers->bind(reg, result);
 }
 

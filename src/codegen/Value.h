@@ -47,6 +47,10 @@ private:
     int lastUseOrdinal_ { -1 };
 };
 
+inline type::sysv::GprForm gprForm(const Value& v) {
+    return { v.getSizeInBytes(), v.getClassification().gprExtend };
+}
+
 inline bool isSseFloat32(const Value& v) {
     return v.getType() == Type::FLOATING && v.getSizeInBytes() == 4;
 }

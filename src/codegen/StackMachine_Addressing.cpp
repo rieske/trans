@@ -9,7 +9,6 @@ void StackMachine::scaleIntegerIntoRax(Value& index, int elementSizeBytes) {
     // One-operand imul writes RDX:RAX; free both first.
     Register& mulReg = registers->getMultiplicationRegister();
     Register& rdx = registers->getRemainderRegister();
-    storeInMemory(index);
     storeRegisterValue(mulReg);
     storeRegisterValue(rdx);
     loadWord(index, 0, mulReg);
@@ -156,7 +155,7 @@ void StackMachine::dereference(int operandName, int resultName) {
     } else {
         Register& resultRegister = get64BitRegisterExcluding(pointerRegister);
         loadPromotedFrom(MemoryOperand::at(pointerRegister, 0), result, resultRegister);
-        bindResult(resultRegister, result);
+        bindResult(resultRegister, result, gprForm(result));
     }
 }
 

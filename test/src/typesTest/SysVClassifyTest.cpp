@@ -278,4 +278,27 @@ TEST(SysVClassify, arrayDecaysNotClassifiedAsMemoryWhenPointer) {
     expectRegs(classify(type::pointer(type::array(type::signedLong(), 4))), { Class::Integer });
 }
 
+const type::sysv::GprForm signedChar { 1, type::sysv::GprExtend::Sign };
+const type::sysv::GprForm unsignedChar { 1, type::sysv::GprExtend::Zero };
+const type::sysv::GprForm signedInt { 4, type::sysv::GprExtend::Sign };
+const type::sysv::GprForm unsignedInt { 4, type::sysv::GprExtend::Zero };
+const type::sysv::GprForm fullWord { 8, type::sysv::GprExtend::None };
+
+TEST(GprForm, aValueExtendedAsANarrowerOrEqualTypeWithTheSameBitsIsAlreadyExtended) {
+    EXPECT_TRUE(type::sysv::alreadyExtended(signedChar, signedInt));
+    EXPECT_TRUE(type::sysv::alreadyExtended(unsignedChar, signedInt));
+    EXPECT_TRUE(type::sysv::alreadyExtended(unsignedChar, unsignedInt));
+    EXPECT_TRUE(type::sysv::alreadyExtended(signedInt, signedInt));
+    EXPECT_TRUE(type::sysv::alreadyExtended(unsignedInt, unsignedInt));
+}
+
+TEST(GprForm, aWiderOrDifferentlyExtendedValueIsNotAlreadyExtended) {
+    EXPECT_FALSE(type::sysv::alreadyExtended(signedChar, unsignedInt));
+    EXPECT_FALSE(type::sysv::alreadyExtended(unsignedInt, signedInt));
+    EXPECT_FALSE(type::sysv::alreadyExtended(signedInt, unsignedInt));
+    EXPECT_FALSE(type::sysv::alreadyExtended(unsignedInt, unsignedChar));
+    EXPECT_FALSE(type::sysv::alreadyExtended(signedInt, signedChar));
+    EXPECT_FALSE(type::sysv::alreadyExtended(fullWord, signedInt));
+}
+
 } // namespace

@@ -170,7 +170,6 @@ bool StackMachine::tryWideShift(Value& value, Value& count, Value& result, WideS
 
 void StackMachine::wideShift(Value& value, Value& count, Value& result, WideShiftOp op) {
     storeInMemory(value);
-    storeInMemory(count);
     Register& rcx = getCounterRegister();
     loadWord(count, 0, rcx);
     Register& lo = get64BitRegisterExcluding(rcx);
