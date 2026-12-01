@@ -30,6 +30,10 @@ const Expression* ForInit::asExpression() const {
     return nullptr;
 }
 
+Expression* ForInit::asExpression() {
+    return const_cast<Expression*>(static_cast<const ForInit*>(this)->asExpression());
+}
+
 void ForInit::accept(AbstractSyntaxTreeVisitor& visitor) const {
     if (auto* held = std::get_if<std::unique_ptr<Declaration>>(&item_)) {
         (*held)->accept(visitor);

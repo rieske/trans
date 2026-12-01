@@ -1398,7 +1398,7 @@ TEST(IrPasses, copyPropagate_rewritesTempCopyIntoAdd) {
             "ENDPROC f\n"));
 }
 
-TEST(IrPasses, copyPropagate_keepsNamedLocal) {
+TEST(IrPasses, copyPropagate_keepsCopyIntoNamedLocal) {
     IntermediateRepresentation ir;
     IrN n { ir.strings };
     ProcedureFrame frame = exprTemps(ir.strings, { "t1", "t3", "t4", "t5", "t6" });
@@ -1416,6 +1416,44 @@ TEST(IrPasses, copyPropagate_keepsNamedLocal) {
 
     EXPECT_THAT(toString(ir), HasSubstr("t3 := a + x"));
     EXPECT_THAT(toString(ir), HasSubstr("t6 := t4 + x"));
+}
+
+TEST(IrPasses, copyPropagate_rewritesCopyOfANamedLocalUntilItChanges) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    ProcedureFrame frame = exprTemps(ir.strings, { "t1", "t2", "t3" });
+    frame.locals.push_back(integral(ir.strings, "a"));
+    frame.locals.push_back(integral(ir.strings, "x"));
+    ir.procedures.push_back(makeProc(ir.strings, "f", {
+            ir::assign(n("a"), n("t1")),
+            ir::add(n("t1"), n("x"), n("t2")),
+            ir::add(n("a"), n("x"), n("a")),
+            ir::add(n("t1"), n("x"), n("t3")),
+            ir::ret(n("t3")),
+    }, std::move(frame)));
+
+    copyPropagate(ir.procedures.front());
+
+    EXPECT_THAT(toString(ir), HasSubstr("t2 := a + x"));
+    EXPECT_THAT(toString(ir), HasSubstr("t3 := t1 + x"));
+}
+
+TEST(IrPasses, copyPropagate_keepsCopyOfAVolatileLocal) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    ProcedureFrame frame = exprTemps(ir.strings, { "t1", "t2" });
+    frame.locals.push_back(integral(ir.strings, "a"));
+    frame.locals.back().markVolatile();
+    frame.locals.push_back(integral(ir.strings, "x"));
+    ir.procedures.push_back(makeProc(ir.strings, "f", {
+            ir::assign(n("a"), n("t1")),
+            ir::add(n("t1"), n("x"), n("t2")),
+            ir::ret(n("t2")),
+    }, std::move(frame)));
+
+    copyPropagate(ir.procedures.front());
+
+    EXPECT_THAT(toString(ir), HasSubstr("t2 := t1 + x"));
 }
 
 TEST(IrPasses, copyPropagate_skipsSignednessChangingAssign) {
@@ -2396,8 +2434,7 @@ TEST(IrPasses, runIrPasses_cancelsOppositeAddSub) {
 
     EXPECT_THAT(toString(ir), StrEq(
             "PROC f\n"
-            "\tb := n\n"
-            "\tRETURN b\n"
+            "\tRETURN n\n"
             "ENDPROC f\n"));
 }
 
@@ -2419,8 +2456,7 @@ TEST(IrPasses, runIrPasses_cancelsSharedOppositeConstant) {
     EXPECT_THAT(toString(ir), StrEq(
             "PROC f\n"
             "\tc := 4\n"
-            "\tb := n\n"
-            "\td := b + c\n"
+            "\td := n + c\n"
             "\tRETURN d\n"
             "ENDPROC f\n"));
 }
@@ -2581,8 +2617,7 @@ TEST(IrPasses, runIrPasses_cancelsXor) {
 
     EXPECT_THAT(toString(ir), StrEq(
             "PROC f\n"
-            "\tb := n\n"
-            "\tRETURN b\n"
+            "\tRETURN n\n"
             "ENDPROC f\n"));
 }
 
@@ -2604,8 +2639,7 @@ TEST(IrPasses, runIrPasses_cancelsSharedXor) {
     EXPECT_THAT(toString(ir), StrEq(
             "PROC f\n"
             "\tc := 4\n"
-            "\tb := n\n"
-            "\td := b XOR c\n"
+            "\td := n XOR c\n"
             "\tRETURN d\n"
             "ENDPROC f\n"));
 }
@@ -2633,7 +2667,7 @@ TEST(IrPasses, runIrPasses_andMaskZeroKeepsOtherConstant) {
             "ENDPROC f\n"));
 }
 
-TEST(IrPasses, runIrPasses_andAllOnesAssignsVariable) {
+TEST(IrPasses, runIrPasses_andAllOnesFoldsToOperand) {
     IntermediateRepresentation ir;
     IrN n { ir.strings };
     ProcedureFrame frame = exprTemps(ir.strings, { "c1", "a", "c2", "b" });
@@ -2650,8 +2684,7 @@ TEST(IrPasses, runIrPasses_andAllOnesAssignsVariable) {
 
     EXPECT_THAT(toString(ir), StrEq(
             "PROC f\n"
-            "\tb := n\n"
-            "\tRETURN b\n"
+            "\tRETURN n\n"
             "ENDPROC f\n"));
 }
 
