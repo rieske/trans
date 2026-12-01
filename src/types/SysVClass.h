@@ -38,8 +38,10 @@ enum class GprExtend {
 
 // A value in a GPR, extended from its low bytes per ext; None is a full 64-bit value.
 struct GprForm {
-    int bytes;
-    GprExtend ext;
+    int bytes { 8 };
+    GprExtend ext { GprExtend::None };
+
+    bool operator==(const GprForm&) const = default;
 };
 
 inline bool alreadyExtended(GprForm held, GprForm wanted) {

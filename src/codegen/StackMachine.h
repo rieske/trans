@@ -131,14 +131,14 @@ private:
             symbols::AddressBaseMode baseMode, bool subtract);
 
     void shiftBy(int leftOperandName, int rightOperandName, int resultName,
-            std::string (InstructionSet::*emitShift)(const Register&, int) const);
+            Emitted (InstructionSet::*emitShift)(const Register&, int) const);
 
     // Shared call setup; then either call label or *reg.
     // Returns stack argument bytes to free after the call.
     int emitCallArguments(std::size_t firstReg = 0);
     void emitCall(bool indirect, int target, int memoryReturnDest);
     void leaFrameOrGlobal(Value& symbol, Register& dest, int spDelta);
-    void loadWord(Value& symbol, int wordIndex, Register& dest, int spDelta = 0);
+    type::sysv::GprForm loadWord(Value& symbol, int wordIndex, Register& dest, int spDelta = 0);
     void bindGprExtended(Value& symbol);
     void storeWord(Register& source, Value& symbol, int wordIndex);
     void copyWords(Value& source, Value& destination);
@@ -148,7 +148,7 @@ private:
             std::vector<Register*> extraExclude = {});
     void copyBytes(Register& srcBase, Register& destBase, int n,
             const std::vector<Register*>& extraExclude = {});
-    int emitIntegerDivide(Value& left, Value& right, bool signedDiv);
+    type::sysv::GprForm emitIntegerDivide(Value& left, Value& right, bool signedDiv);
     void loadEightbyteToXmm(Value& symbol, int eightbyte, int xmmIndex, int spDelta,
             const std::vector<Register*>& exclude);
     void storeEightbyteFromXmm(int xmmIndex, Value& symbol, int eightbyte,
@@ -249,17 +249,18 @@ private:
     MemoryOperand memoryOperand(Value& symbol, int byteOffset = 0);
     void emitComplexX87Load(Value& symbol);
     void emitComplexX87Store(Value& symbol);
-    void emitLoad(Value& symbol, Register& dest);
+    type::sysv::GprForm emitLoad(Value& symbol, Register& dest);
     void emitStore(Register& source, Value& symbol);
-    void bindResult(Register& reg, Value& result,
-            type::sysv::GprForm held = { 8, type::sysv::GprExtend::None });
+    void bindResult(Register& reg, Value& result, type::sysv::GprForm held = {});
+    type::sysv::GprForm emit(const Emitted& instruction);
+    void emitResult(Register& reg, Value& result, const Emitted& instruction);
     int promotedBytes(const Value& value) const;
     MemoryOperand homeOperand(const Value& symbol, int spDelta, int byteOffset = 0) const;
-    void emitGprExtend(type::sysv::GprExtend ext, int size, const MemoryOperand& source, Register& dest);
-    void loadPromotedFrom(const MemoryOperand& source, const Value& typed, Register& dest);
-    void loadPromoted(Value& symbol, Register& dest);
+    type::sysv::GprForm emitGprExtend(type::sysv::GprExtend ext, int size, const MemoryOperand& source, Register& dest);
+    type::sysv::GprForm loadPromotedFrom(const MemoryOperand& source, const Value& typed, Register& dest);
+    type::sysv::GprForm loadPromoted(Value& symbol, Register& dest);
     void storeObject(Register& source, const MemoryOperand& dest, int n);
-    void copyToRegister(Value& symbol, Register& dest);
+    type::sysv::GprForm copyToRegister(Value& symbol, Register& dest);
     Register& materialize(Value& symbol);
     Register& materializeExcluding(Value& symbol, Register& exclude);
     void stepLvalue(Value& operand, bool increment, int step);

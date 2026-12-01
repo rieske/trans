@@ -6,6 +6,8 @@
 #include "codegen/Register.h"
 
 #include <memory>
+#include <string>
+#include <vector>
 
 namespace {
 
@@ -13,6 +15,17 @@ using namespace testing;
 using namespace codegen;
 
 InstructionSet instructions { AsmSyntax::Att };
+
+const type::sysv::GprForm upper32Zero { 4, type::sysv::GprExtend::Zero };
+const type::sysv::GprForm fullWord { 8, type::sysv::GprExtend::None };
+
+std::vector<std::string> texts(const std::vector<Emitted>& emitted) {
+    std::vector<std::string> result;
+    for (const Emitted& e : emitted) {
+        result.push_back(e.text);
+    }
+    return result;
+}
 
 TEST(ATandTInstructionSet, emitsPreamble) {
     EXPECT_THAT(instructions.preamble({}), Eq("\n.section .data\n"
@@ -55,24 +68,24 @@ TEST(ATandTInstructionSet, emitsMovToMemoryWithoutOffset) {
 TEST(ATandTInstructionSet, emitsNarrowExtends) {
     Register addr { "rax" };
     Register dest { "rbx" };
-    EXPECT_THAT(instructions.loadByteZeroExtend(MemoryOperand::at(addr, 0), dest), Eq("movzbq (%rax), %rbx"));
-    EXPECT_THAT(instructions.loadWordSignExtend(MemoryOperand::at(addr, 0), dest), Eq("movswq (%rax), %rbx"));
-    EXPECT_THAT(instructions.loadWordZeroExtend(MemoryOperand::at(addr, 0), dest), Eq("movzwq (%rax), %rbx"));
+    EXPECT_THAT(instructions.loadByteZeroExtend(MemoryOperand::at(addr, 0), dest).text, Eq("movzbq (%rax), %rbx"));
+    EXPECT_THAT(instructions.loadWordSignExtend(MemoryOperand::at(addr, 0), dest).text, Eq("movswq (%rax), %rbx"));
+    EXPECT_THAT(instructions.loadWordZeroExtend(MemoryOperand::at(addr, 0), dest).text, Eq("movzwq (%rax), %rbx"));
 }
 
 TEST(ATandTInstructionSet, extendsInARegister) {
     Register reg { "rax" };
-    EXPECT_THAT(instructions.signExtend(reg, 1), Eq("movsbq %al, %rax"));
-    EXPECT_THAT(instructions.zeroExtend(reg, 1), Eq("movzbq %al, %rax"));
-    EXPECT_THAT(instructions.signExtend(reg, 2), Eq("movswq %ax, %rax"));
-    EXPECT_THAT(instructions.zeroExtend(reg, 2), Eq("movzwq %ax, %rax"));
-    EXPECT_THAT(instructions.signExtend(reg, 4), Eq("movslq %eax, %rax"));
-    EXPECT_THAT(instructions.zeroExtend(reg, 4), Eq("movl %eax, %eax"));
+    EXPECT_THAT(instructions.signExtend(reg, 1).text, Eq("movsbq %al, %rax"));
+    EXPECT_THAT(instructions.zeroExtend(reg, 1).text, Eq("movzbq %al, %rax"));
+    EXPECT_THAT(instructions.signExtend(reg, 2).text, Eq("movswq %ax, %rax"));
+    EXPECT_THAT(instructions.zeroExtend(reg, 2).text, Eq("movzwq %ax, %rax"));
+    EXPECT_THAT(instructions.signExtend(reg, 4).text, Eq("movslq %eax, %rax"));
+    EXPECT_THAT(instructions.zeroExtend(reg, 4).text, Eq("movl %eax, %eax"));
 }
 
 TEST(ATandTInstructionSet, emitsQuadSubtract) {
     Register reg { "reg" };
-    EXPECT_THAT(instructions.sub(reg, 42), Eq("subq $42, %reg"));
+    EXPECT_THAT(instructions.sub(reg, 42).text, Eq("subq $42, %reg"));
 }
 
 TEST(ATandTInstructionSet, emitsCqo) {
@@ -81,7 +94,7 @@ TEST(ATandTInstructionSet, emitsCqo) {
 
 TEST(ATandTInstructionSet, emitsUnsignedDiv) {
     Register dst { "rdi" };
-    EXPECT_THAT(instructions.div(dst), Eq("divq %rdi"));
+    EXPECT_THAT(instructions.div(dst).text, Eq("divq %rdi"));
 }
 
 TEST(ATandTInstructionSet, emitsAdcSbbAndUnsignedJumps) {
@@ -100,11 +113,11 @@ TEST(ATandTInstructionSet, emitsDoubleShiftAndLogicalShr) {
     Register dst { "rdi" };
     EXPECT_THAT(instructions.shld(src, dst), Eq("shldq %cl, %rsi, %rdi"));
     EXPECT_THAT(instructions.shrd(src, dst), Eq("shrdq %cl, %rsi, %rdi"));
-    EXPECT_THAT(instructions.lshr(dst, 8), Eq("shrq %cl, %rdi"));
-    EXPECT_THAT(instructions.lshr(dst, 4), Eq("shrl %cl, %edi"));
-    EXPECT_THAT(instructions.shl(dst, 4), Eq("shll %cl, %edi"));
-    EXPECT_THAT(instructions.shr(dst, 4), Eq("sarl %cl, %edi"));
-    EXPECT_THAT(instructions.add(src, dst, 4), Eq("addl %esi, %edi"));
+    EXPECT_THAT(instructions.lshr(dst, 8).text, Eq("shrq %cl, %rdi"));
+    EXPECT_THAT(instructions.lshr(dst, 4).text, Eq("shrl %cl, %edi"));
+    EXPECT_THAT(instructions.shl(dst, 4).text, Eq("shll %cl, %edi"));
+    EXPECT_THAT(instructions.shr(dst, 4).text, Eq("sarl %cl, %edi"));
+    EXPECT_THAT(instructions.add(src, dst, 4).text, Eq("addl %esi, %edi"));
     EXPECT_THAT(instructions.cmp(dst, 1, 4), Eq("cmpl $1, %edi"));
     EXPECT_THAT(instructions.cdq(), Eq("cltd"));
 }
@@ -117,7 +130,7 @@ TEST(ATandTInstructionSet, emitsLoadGot) {
 
 TEST(ATandTInstructionSet, globalOperandWithOffset) {
     Register dest { "rbx" };
-    EXPECT_THAT(instructions.mov(MemoryOperand::global("g", 8), dest), Eq("movq g+8(%rip), %rbx"));
+    EXPECT_THAT(instructions.mov(MemoryOperand::global("g", 8), dest).text, Eq("movq g+8(%rip), %rbx"));
 }
 
 TEST(ATandTInstructionSet, emitsCallPlt) {
@@ -155,15 +168,68 @@ TEST(ATandTInstructionSet, emitsX87LoadStore) {
 
 TEST(ATandTInstructionSet, emitsBswapWidths) {
     Register rax { "rax" };
-    EXPECT_THAT(instructions.bswap(rax, 2), ElementsAre("rolw $8, %ax", "andq $0xffff, %rax"));
-    EXPECT_THAT(instructions.bswap(rax, 4), ElementsAre("bswap %eax"));
-    EXPECT_THAT(instructions.bswap(rax, 8), ElementsAre("bswap %rax"));
+    EXPECT_THAT(texts(instructions.bswap(rax, 2)), ElementsAre("rolw $8, %ax", "andq $0xffff, %rax"));
+    EXPECT_THAT(texts(instructions.bswap(rax, 4)), ElementsAre("bswap %eax"));
+    EXPECT_THAT(texts(instructions.bswap(rax, 8)), ElementsAre("bswap %rax"));
 }
 
 TEST(ATandTInstructionSet, emitsCtzWidths) {
     Register rax { "rax" };
-    EXPECT_THAT(instructions.ctz(rax, 4), Eq("bsfl %eax, %eax"));
-    EXPECT_THAT(instructions.ctz(rax, 8), Eq("bsfq %rax, %rax"));
+    EXPECT_THAT(instructions.ctz(rax, 4).text, Eq("bsfl %eax, %eax"));
+    EXPECT_THAT(instructions.ctz(rax, 8).text, Eq("bsfq %rax, %rax"));
+}
+
+
+TEST(ATandTInstructionSet, arithmeticLeavesTheFormOfItsWidth) {
+    Register a { "rax" };
+    Register b { "rbx" };
+    using Binary = Emitted (InstructionSet::*)(const Register&, const Register&, int) const;
+    const Binary binaries[] = { &InstructionSet::add, &InstructionSet::sub, &InstructionSet::and_,
+            &InstructionSet::or_, &InstructionSet::xor_ };
+    for (Binary op : binaries) {
+        EXPECT_EQ((instructions.*op)(a, b, 4).form, upper32Zero);
+        EXPECT_EQ((instructions.*op)(a, b, 8).form, fullWord);
+    }
+    using Unary = Emitted (InstructionSet::*)(const Register&, int) const;
+    const Unary unaries[] = { &InstructionSet::imul, &InstructionSet::idiv, &InstructionSet::div,
+            &InstructionSet::neg, &InstructionSet::not_, &InstructionSet::inc, &InstructionSet::dec,
+            &InstructionSet::shl, &InstructionSet::shr, &InstructionSet::lshr, &InstructionSet::ctz };
+    for (Unary op : unaries) {
+        EXPECT_EQ((instructions.*op)(a, 4).form, upper32Zero);
+        EXPECT_EQ((instructions.*op)(a, 8).form, fullWord);
+    }
+    EXPECT_EQ(instructions.add(a, 8).form, fullWord);
+    EXPECT_EQ(instructions.sub(a, 8).form, fullWord);
+}
+
+TEST(ATandTInstructionSet, loadsLeaveTheFormOfWhatTheyLoad) {
+    Register addr { "rax" };
+    Register dest { "rbx" };
+    const MemoryOperand source = MemoryOperand::at(addr, 0);
+    using type::sysv::GprExtend;
+    EXPECT_EQ(instructions.loadByteSignExtend(source, dest).form, (type::sysv::GprForm { 1, GprExtend::Sign }));
+    EXPECT_EQ(instructions.loadByteZeroExtend(source, dest).form, (type::sysv::GprForm { 1, GprExtend::Zero }));
+    EXPECT_EQ(instructions.loadWordSignExtend(source, dest).form, (type::sysv::GprForm { 2, GprExtend::Sign }));
+    EXPECT_EQ(instructions.loadWordZeroExtend(source, dest).form, (type::sysv::GprForm { 2, GprExtend::Zero }));
+    EXPECT_EQ(instructions.loadDwordSignExtend(source, dest).form, (type::sysv::GprForm { 4, GprExtend::Sign }));
+    EXPECT_EQ(instructions.movDword(source, dest).form, upper32Zero);
+    EXPECT_EQ(instructions.mov(source, dest).form, fullWord);
+}
+
+TEST(ATandTInstructionSet, extensionsLeaveTheFormTheyExtendFrom) {
+    Register reg { "rax" };
+    using type::sysv::GprExtend;
+    EXPECT_EQ(instructions.signExtend(reg, 1).form, (type::sysv::GprForm { 1, GprExtend::Sign }));
+    EXPECT_EQ(instructions.zeroExtend(reg, 2).form, (type::sysv::GprForm { 2, GprExtend::Zero }));
+    EXPECT_EQ(instructions.signExtend(reg, 4).form, (type::sysv::GprForm { 4, GprExtend::Sign }));
+    EXPECT_EQ(instructions.zeroExtend(reg, 4).form, upper32Zero);
+}
+
+TEST(ATandTInstructionSet, bswapLeavesTheFormOfItsLastWrite) {
+    Register rax { "rax" };
+    EXPECT_EQ(instructions.bswap(rax, 2).back().form, fullWord);
+    EXPECT_EQ(instructions.bswap(rax, 4).back().form, upper32Zero);
+    EXPECT_EQ(instructions.bswap(rax, 8).back().form, fullWord);
 }
 
 }

@@ -63,7 +63,7 @@ TEST(IntelInstructionSet, leaGlobalEscapesLabel) {
 
 TEST(IntelInstructionSet, globalOperandWithOffset) {
     Register dest { "rbx" };
-    EXPECT_THAT(instructions.mov(MemoryOperand::global("g", 8), dest), Eq("mov rbx, [rel $g+8]"));
+    EXPECT_THAT(instructions.mov(MemoryOperand::global("g", 8), dest).text, Eq("mov rbx, [rel $g+8]"));
 }
 
 TEST(IntelInstructionSet, labelEscapesReservedWord) {
@@ -73,23 +73,23 @@ TEST(IntelInstructionSet, labelEscapesReservedWord) {
 TEST(IntelInstructionSet, emitsDwordIntegerOps) {
     Register src { "rsi" };
     Register dst { "rdi" };
-    EXPECT_THAT(instructions.lshr(dst, 8), Eq("shr rdi, cl"));
-    EXPECT_THAT(instructions.lshr(dst, 4), Eq("shr edi, cl"));
-    EXPECT_THAT(instructions.shl(dst, 4), Eq("shl edi, cl"));
-    EXPECT_THAT(instructions.shr(dst, 4), Eq("sar edi, cl"));
-    EXPECT_THAT(instructions.add(src, dst, 4), Eq("add edi, esi"));
+    EXPECT_THAT(instructions.lshr(dst, 8).text, Eq("shr rdi, cl"));
+    EXPECT_THAT(instructions.lshr(dst, 4).text, Eq("shr edi, cl"));
+    EXPECT_THAT(instructions.shl(dst, 4).text, Eq("shl edi, cl"));
+    EXPECT_THAT(instructions.shr(dst, 4).text, Eq("sar edi, cl"));
+    EXPECT_THAT(instructions.add(src, dst, 4).text, Eq("add edi, esi"));
     EXPECT_THAT(instructions.cmp(dst, 1, 4), Eq("cmp edi, 1"));
     EXPECT_THAT(instructions.cdq(), Eq("cdq"));
 }
 
 TEST(IntelInstructionSet, extendsInARegister) {
     Register reg { "rax" };
-    EXPECT_THAT(instructions.signExtend(reg, 1), Eq("movsx rax, al"));
-    EXPECT_THAT(instructions.zeroExtend(reg, 1), Eq("movzx rax, al"));
-    EXPECT_THAT(instructions.signExtend(reg, 2), Eq("movsx rax, ax"));
-    EXPECT_THAT(instructions.zeroExtend(reg, 2), Eq("movzx rax, ax"));
-    EXPECT_THAT(instructions.signExtend(reg, 4), Eq("movsxd rax, eax"));
-    EXPECT_THAT(instructions.zeroExtend(reg, 4), Eq("mov eax, eax"));
+    EXPECT_THAT(instructions.signExtend(reg, 1).text, Eq("movsx rax, al"));
+    EXPECT_THAT(instructions.zeroExtend(reg, 1).text, Eq("movzx rax, al"));
+    EXPECT_THAT(instructions.signExtend(reg, 2).text, Eq("movsx rax, ax"));
+    EXPECT_THAT(instructions.zeroExtend(reg, 2).text, Eq("movzx rax, ax"));
+    EXPECT_THAT(instructions.signExtend(reg, 4).text, Eq("movsxd rax, eax"));
+    EXPECT_THAT(instructions.zeroExtend(reg, 4).text, Eq("mov eax, eax"));
 }
 
 } // namespace

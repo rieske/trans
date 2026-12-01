@@ -6,27 +6,19 @@
 
 namespace codegen {
 
-namespace {
-
-type::sysv::GprForm aluForm(int widthBytes) {
-    return { widthBytes, widthBytes == 4 ? type::sysv::GprExtend::Zero : type::sysv::GprExtend::None };
-}
-
-}
-
 int StackMachine::promotedBytes(const Value& value) const {
     return value.getClassification().gprExtend == type::sysv::GprExtend::None ? 8 : 4;
 }
 
-void StackMachine::copyToRegister(Value& symbol, Register& dest) {
+type::sysv::GprForm StackMachine::copyToRegister(Value& symbol, Register& dest) {
     if (residesInMemory(symbol)) {
-        loadPromoted(symbol, dest);
-        return;
+        return loadPromoted(symbol, dest);
     }
     Register& cur = cachedRegister(symbol);
     if (&cur != &dest) {
         assembly << instructionSet->mov(cur, dest);
     }
+    return gprForm(symbol);
 }
 
 Register& StackMachine::materialize(Value& symbol) {
@@ -48,14 +40,15 @@ void StackMachine::emitGprBinary(Value& left, Value& right, Value& result, WideI
     copyToRegister(left, acc);
     const int width = promotedBytes(result);
     Register& rhs = materializeExcluding(right, acc);
+    Emitted emitted;
     switch (op) {
-    case WideIntegerOp::Add: assembly << instructionSet->add(rhs, acc, width); break;
-    case WideIntegerOp::Sub: assembly << instructionSet->sub(rhs, acc, width); break;
-    case WideIntegerOp::And: assembly << instructionSet->and_(rhs, acc, width); break;
-    case WideIntegerOp::Or: assembly << instructionSet->or_(rhs, acc, width); break;
-    case WideIntegerOp::Xor: assembly << instructionSet->xor_(rhs, acc, width); break;
+    case WideIntegerOp::Add: emitted = instructionSet->add(rhs, acc, width); break;
+    case WideIntegerOp::Sub: emitted = instructionSet->sub(rhs, acc, width); break;
+    case WideIntegerOp::And: emitted = instructionSet->and_(rhs, acc, width); break;
+    case WideIntegerOp::Or: emitted = instructionSet->or_(rhs, acc, width); break;
+    case WideIntegerOp::Xor: emitted = instructionSet->xor_(rhs, acc, width); break;
     }
-    bindResult(acc, result, aluForm(width));
+    emitResult(acc, result, emitted);
 }
 
 void StackMachine::mul(int leftOperandName, int rightOperandName, int resultName) {
@@ -79,11 +72,10 @@ void StackMachine::mul(int leftOperandName, int rightOperandName, int resultName
     copyToRegister(leftOperand, rax);
     Register& rhs = get64BitRegisterExcluding(std::vector<Register*> { &rax, &rdx });
     copyToRegister(rightOperand, rhs);
-    assembly << instructionSet->imul(rhs, promotedBytes(result));
-    bindResult(rax, result, aluForm(promotedBytes(result)));
+    emitResult(rax, result, instructionSet->imul(rhs, promotedBytes(result)));
 }
 
-int StackMachine::emitIntegerDivide(Value& left, Value& right, bool signedDiv) {
+type::sysv::GprForm StackMachine::emitIntegerDivide(Value& left, Value& right, bool signedDiv) {
     Register& rax = registers->getMultiplicationRegister();
     Register& rdx = registers->getRemainderRegister();
     storeRegisterValue(rax);
@@ -97,9 +89,7 @@ int StackMachine::emitIntegerDivide(Value& left, Value& right, bool signedDiv) {
     } else {
         assembly << instructionSet->xor_(rdx, rdx);
     }
-    assembly << (signedDiv ? instructionSet->idiv(divisor, width)
-                           : instructionSet->div(divisor, width));
-    return width;
+    return emit(signedDiv ? instructionSet->idiv(divisor, width) : instructionSet->div(divisor, width));
 }
 
 void StackMachine::div(int leftOperandName, int rightOperandName, int resultName,
@@ -117,16 +107,14 @@ void StackMachine::div(int leftOperandName, int rightOperandName, int resultName
         internalError("division of non integer types is not implemented");
     }
 
-    const int width = emitIntegerDivide(leftOperand, rightOperand, signedDiv);
-    bindResult(registers->getMultiplicationRegister(), result, aluForm(width));
+    bindResult(registers->getMultiplicationRegister(), result, emitIntegerDivide(leftOperand, rightOperand, signedDiv));
 }
 
 void StackMachine::ctz(int operandName, int resultName, int widthBytes) {
     auto& operand = resolve(operandName);
     Register& resultRegister = get64BitRegister();
     copyToRegister(operand, resultRegister);
-    assembly << instructionSet->ctz(resultRegister, widthBytes);
-    bindResult(resultRegister, resolve(resultName), { 1, type::sysv::GprExtend::Zero });
+    emitResult(resultRegister, resolve(resultName), instructionSet->ctz(resultRegister, widthBytes));
 }
 
 void StackMachine::mod(int leftOperandName, int rightOperandName, int resultName,
@@ -139,8 +127,7 @@ void StackMachine::mod(int leftOperandName, int rightOperandName, int resultName
         internalError("modular division of non integer types is not implemented");
     }
 
-    const int width = emitIntegerDivide(leftOperand, rightOperand, signedDiv);
-    bindResult(registers->getRemainderRegister(), result, aluForm(width));
+    bindResult(registers->getRemainderRegister(), result, emitIntegerDivide(leftOperand, rightOperand, signedDiv));
 }
 
 void StackMachine::compare(int leftSymbolName, int rightSymbolName, bool signedRel) {
@@ -238,19 +225,18 @@ void StackMachine::unaryMinus(int operandName, int resultName) {
     }
     Register& resultRegister = get64BitRegister();
     copyToRegister(operand, resultRegister);
-    assembly << instructionSet->neg(resultRegister, promotedBytes(result));
-    bindResult(resultRegister, result, aluForm(promotedBytes(result)));
+    emitResult(resultRegister, result, instructionSet->neg(resultRegister, promotedBytes(result)));
 }
 
 void StackMachine::bswap(int operandName, int resultName, int widthBytes) {
     auto& operand = resolve(operandName);
     Register& resultRegister = get64BitRegister();
     copyToRegister(operand, resultRegister);
-    for (const auto& insn : instructionSet->bswap(resultRegister, widthBytes)) {
+    const std::vector<Emitted> swap = instructionSet->bswap(resultRegister, widthBytes);
+    for (const Emitted& insn : swap) {
         assembly << insn;
     }
-    bindResult(resultRegister, resolve(resultName),
-            { widthBytes, widthBytes == 8 ? type::sysv::GprExtend::None : type::sysv::GprExtend::Zero });
+    bindResult(resultRegister, resolve(resultName), swap.back().form);
 }
 
 void StackMachine::unaryNot(int operandName, int resultName) {
@@ -261,8 +247,7 @@ void StackMachine::unaryNot(int operandName, int resultName) {
     }
     Register& resultRegister = get64BitRegister();
     copyToRegister(operand, resultRegister);
-    assembly << instructionSet->not_(resultRegister, promotedBytes(result));
-    bindResult(resultRegister, result, aluForm(promotedBytes(result)));
+    emitResult(resultRegister, result, instructionSet->not_(resultRegister, promotedBytes(result)));
 }
 
 void StackMachine::widenInteger(int operandName, int resultName, bool signHighWord) {
@@ -270,8 +255,7 @@ void StackMachine::widenInteger(int operandName, int resultName, bool signHighWo
     Value& result = resolve(resultName);
     if (type::object_abi::valueWords(result.getSizeInBytes()) <= 1) {
         Register& dest = get64BitRegister();
-        loadWord(operand, 0, dest);
-        bindResult(dest, result, gprForm(operand));
+        bindResult(dest, result, loadWord(operand, 0, dest));
         return;
     }
     Register& lo = registers->getRetrievalRegister();
@@ -305,20 +289,18 @@ void StackMachine::assign(int operandName, int resultName, bool unsignedSource) 
         return;
     }
 
-    if (residesInMemory(operand) && residesInMemory(result)) {
-        Register& reg = get64BitRegister();
-        emitLoad(operand, reg);
-        emitStore(reg, result);
-    } else if (residesInMemory(operand)) {
-        emitLoad(operand, cachedRegister(result));
-    } else if (residesInMemory(result)) {
-        emitStore(cachedRegister(operand), result);
-    } else {
-        assembly << instructionSet->mov(cachedRegister(operand), cachedRegister(result));
+    if (residesInMemory(result)) {
+        if (residesInMemory(operand)) {
+            Register& reg = get64BitRegister();
+            emitLoad(operand, reg);
+            emitStore(reg, result);
+        } else {
+            emitStore(cachedRegister(operand), result);
+        }
+        return;
     }
-    if (!residesInMemory(result)) {
-        bindResult(cachedRegister(result), result, gprForm(operand));
-    }
+    Register& reg = cachedRegister(result);
+    bindResult(reg, result, residesInMemory(operand) ? emitLoad(operand, reg) : copyToRegister(operand, reg));
 }
 
 void StackMachine::assignConstant(int constant, int resultName, int highWord) {
@@ -440,15 +422,14 @@ void StackMachine::sub(int leftOperandName, int rightOperandName, int resultName
 void StackMachine::stepLvalue(Value& operand, bool increment, int step) {
     Register& reg = get64BitRegister();
     copyToRegister(operand, reg);
+    Emitted updated;
     if (step == 1) {
-        assembly << (increment ? instructionSet->inc(reg, promotedBytes(operand))
-                               : instructionSet->dec(reg, promotedBytes(operand)));
-    } else if (increment) {
-        assembly << instructionSet->add(reg, step);
+        updated = increment ? instructionSet->inc(reg, promotedBytes(operand))
+                            : instructionSet->dec(reg, promotedBytes(operand));
     } else {
-        assembly << instructionSet->sub(reg, step);
+        updated = increment ? instructionSet->add(reg, step) : instructionSet->sub(reg, step);
     }
-    bindResult(reg, operand, aluForm(step == 1 ? promotedBytes(operand) : 8));
+    emitResult(reg, operand, updated);
 }
 
 void StackMachine::inc(int operandName, int step) {
@@ -460,21 +441,19 @@ void StackMachine::dec(int operandName, int step) {
 }
 
 void StackMachine::shiftBy(int leftOperandName, int rightOperandName, int resultName,
-        std::string (InstructionSet::*emitShift)(const Register&, int) const) {
+        Emitted (InstructionSet::*emitShift)(const Register&, int) const) {
     // Count must live in %cl (RCX) and be tracked so the value is not placed in RCX.
     Register& counterRegister = getCounterRegister();
     Value& rightOperand = resolve(rightOperandName);
-    copyToRegister(rightOperand, counterRegister);
+    const type::sysv::GprForm count = copyToRegister(rightOperand, counterRegister);
     if (!memoryOnly(rightOperand)) {
-        registers->bind(counterRegister, rightOperand);
+        bindResult(counterRegister, rightOperand, count);
     }
 
     Value& leftOperand = resolve(leftOperandName);
     Register& resultRegister = get64BitRegisterExcluding(counterRegister);
     copyToRegister(leftOperand, resultRegister);
-    assembly << (instructionSet->*emitShift)(resultRegister, promotedBytes(leftOperand));
-    Value& result = resolve(resultName);
-    bindResult(resultRegister, result, aluForm(promotedBytes(leftOperand)));
+    emitResult(resultRegister, resolve(resultName), (instructionSet->*emitShift)(resultRegister, promotedBytes(leftOperand)));
 }
 
 void StackMachine::shl(int leftOperandName, int rightOperandName, int resultName) {
