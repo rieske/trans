@@ -57,13 +57,9 @@ void StackMachine::generatePreamble(const std::map<std::string, std::string>& co
 
 void StackMachine::finishInstruction() {
     for (auto& reg : registers->getGeneralPurposeRegisters()) {
-        if (!reg->containsUnstoredValue()) {
-            continue;
-        }
-        Value* value = reg->getValue();
-        const int lastUse = value->getLastUseOrdinal();
-        if (lastUse >= 0 && lastUse <= instructionOrdinal) {
-            reg->free();
+        const Value* value = registers->valueIn(*reg);
+        if (value && value->getLastUseOrdinal() >= 0 && value->getLastUseOrdinal() <= instructionOrdinal) {
+            registers->unbind(*reg);
         }
     }
     ++instructionOrdinal;
@@ -132,7 +128,7 @@ void StackMachine::startProcedure(const Procedure& procedure) {
         Value sret { procedure.sretId, localIndex, Type::INTEGRAL, MACHINE_WORD_SIZE };
         sretId_ = procedure.sretId;
         put(scopeStorage, scopeById, std::move(sret));
-        integerArgRegs[0]->assign(&resolve(sretId_));
+        registers->bind(*integerArgRegs[0], resolve(sretId_));
         argCounts.integerRegs = 1;
         localIndex += 1;
     }
@@ -158,7 +154,7 @@ void StackMachine::startProcedure(const Procedure& procedure) {
         if (asgn.count == 1 && asgn.slots[0] == SysVArgSlot::IntegerReg
                 && argument.getClassification().gprExtend == type::sysv::GprExtend::None
                 && !memoryOnly(argument)) {
-            integerArgRegs[asgn.indices[0]]->assign(&resolve(argumentId));
+            registers->bind(*integerArgRegs[asgn.indices[0]], resolve(argumentId));
         } else {
             incomingRegArgs.push_back({ argumentId, asgn });
         }
@@ -271,7 +267,7 @@ void StackMachine::endProcedure() {
 
 void StackMachine::label(int name) {
     spillAcrossEdge(name);
-    dropDeadBindings();
+    emptyGeneralPurposeRegisters();
     assembly.label(instructionSet->label(text(name)));
 }
 
@@ -348,19 +344,9 @@ void StackMachine::spillAcrossEdge(int label) {
         return;
     }
     for (auto& reg : registers->getGeneralPurposeRegisters()) {
-        if (!reg->containsUnstoredValue()) {
-            continue;
-        }
-        if (it->second.count(reg->getValue()->id()) != 0) {
+        const Value* value = registers->valueIn(*reg);
+        if (value && it->second.count(value->id()) != 0) {
             storeRegisterValue(*reg);
-        }
-    }
-}
-
-void StackMachine::dropDeadBindings() {
-    for (auto& reg : registers->getGeneralPurposeRegisters()) {
-        if (reg->containsUnstoredValue()) {
-            reg->free();
         }
     }
 }
@@ -371,8 +357,8 @@ bool StackMachine::mayAliasStore(int id) const {
 
 void StackMachine::spillAliasedRegisters(int exceptId) {
     for (auto& reg : registers->getGeneralPurposeRegisters()) {
-        if (reg->containsUnstoredValue() && reg->getValue()->id() != exceptId
-                && mayAliasStore(reg->getValue()->id())) {
+        const Value* value = registers->valueIn(*reg);
+        if (value && value->id() != exceptId && mayAliasStore(value->id())) {
             storeRegisterValue(*reg);
         }
     }
@@ -383,12 +369,8 @@ void StackMachine::spillCallerSavedRegisters() {
     const bool filtered = liveIt != liveAfterCall_.end();
     const std::unordered_set<int>* live = filtered ? &liveIt->second : nullptr;
     for (auto& reg : registers->getCallerSavedRegisters()) {
-        if (!reg->containsUnstoredValue()) {
-            continue;
-        }
-        const int id = reg->getValue()->id();
-        Value* held = reg->getValue();
-        if (!live || live->count(id) != 0 || !held->isExpressionTemp()) {
+        const Value* held = registers->valueIn(*reg);
+        if (held && (!live || live->count(held->id()) != 0 || !held->isExpressionTemp())) {
             storeRegisterValue(*reg);
         }
     }
@@ -396,9 +378,7 @@ void StackMachine::spillCallerSavedRegisters() {
 
 void StackMachine::dropCallerSavedBindings() {
     for (auto& reg : registers->getCallerSavedRegisters()) {
-        if (reg->getValue()) {
-            reg->free();
-        }
+        registers->unbind(*reg);
     }
 }
 
@@ -412,10 +392,6 @@ void StackMachine::emitLoad(Value& symbol, Register& dest) {
         return;
     }
     assembly << instructionSet->mov(homeOperand(symbol, 0), dest);
-}
-
-void StackMachine::loadWithoutBinding(Value& symbol, Register& dest) {
-    emitLoad(symbol, dest);
 }
 
 void StackMachine::emitStore(Register& source, Value& symbol) {
@@ -432,25 +408,25 @@ void StackMachine::emitStore(Register& source, Value& symbol) {
 void StackMachine::bindResult(Register& reg, Value& result) {
     if (memoryOnly(result)) {
         emitStore(reg, result);
-        if (!result.isStored()) {
-            internalError("memory-only Value must not be register-linked");
-        }
         return;
     }
+    if (const Register* previous = registers->registerOf(result)) {
+        registers->unbind(*previous);
+    }
     canonicalize(reg, result);
-    reg.assign(&result);
+    registers->bind(reg, result);
 }
 
 void StackMachine::storeRegisterValue(Register& reg) {
-    if (reg.containsUnstoredValue()) {
-        emitStore(reg, *reg.getValue());
-        reg.free();
+    if (Value* value = registers->valueIn(reg)) {
+        registers->unbind(reg);
+        emitStore(reg, *value);
     }
 }
 
 void StackMachine::emptyGeneralPurposeRegisters() {
     for (auto& reg : registers->getGeneralPurposeRegisters()) {
-        reg->free();
+        registers->unbind(*reg);
     }
 }
 
@@ -516,8 +492,8 @@ void StackMachine::emitReturn() {
 }
 
 void StackMachine::storeInMemory(Value& symbol) {
-    if (!symbol.isStored()) {
-        storeRegisterValue(symbol.getAssignedRegister());
+    if (Register* reg = registers->registerOf(symbol)) {
+        storeRegisterValue(*reg);
     }
 }
 
@@ -537,7 +513,7 @@ void StackMachine::registerFrameHome(int id, Address address) {
 }
 
 bool StackMachine::residesInMemory(const Value& symbol) const {
-    return memoryOnly(symbol) || symbol.isStored();
+    return memoryOnly(symbol) || !registers->registerOf(symbol);
 }
 
 bool StackMachine::memoryOnly(const Value& symbol) const {
@@ -573,13 +549,19 @@ MemoryOperand StackMachine::memoryOperand(Value& symbol, int byteOffset) {
     return memoryOperand(addressOf(symbol), byteOffset);
 }
 
+Register& StackMachine::cachedRegister(const Value& symbol) const {
+    Register* reg = registers->registerOf(symbol);
+    require(reg, "register caching the value");
+    return *reg;
+}
+
 bool StackMachine::allocatable(const Register& reg) const {
     return useCalleeSaved_ || !isCalleeSaved(reg);
 }
 
 Register& StackMachine::get64BitRegister() {
     for (auto& reg : registers->getGeneralPurposeRegisters()) {
-        if (allocatable(*reg) && !reg->containsUnstoredValue()) {
+        if (allocatable(*reg) && !registers->valueIn(*reg)) {
             return *reg;
         }
     }
@@ -606,7 +588,7 @@ Register& StackMachine::get64BitRegisterExcluding(const std::vector<Register*>& 
         return false;
     };
     for (auto& reg : registers->getGeneralPurposeRegisters()) {
-        if (!excluded(reg) && allocatable(*reg) && !reg->containsUnstoredValue()) {
+        if (!excluded(reg) && allocatable(*reg) && !registers->valueIn(*reg)) {
             return *reg;
         }
     }
@@ -627,19 +609,19 @@ Register& StackMachine::getCounterRegister() {
 
 Register& StackMachine::assignRegisterTo(Value& symbol) {
     Register& reg = get64BitRegister();
-    loadWithoutBinding(symbol, reg);
+    emitLoad(symbol, reg);
     // Memory-only values stay unbound (scratch in reg).
     if (!memoryOnly(symbol)) {
-        reg.assign(&symbol);
+        registers->bind(reg, symbol);
     }
     return reg;
 }
 
 Register& StackMachine::assignRegisterExcluding(Value& symbol, Register& registerToExclude) {
     Register& reg = get64BitRegisterExcluding(registerToExclude);
-    loadWithoutBinding(symbol, reg);
+    emitLoad(symbol, reg);
     if (!memoryOnly(symbol)) {
-        reg.assign(&symbol);
+        registers->bind(reg, symbol);
     }
     return reg;
 }

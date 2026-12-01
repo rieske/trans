@@ -841,8 +841,8 @@ int scanf(const char *, ...);
     program.runAndExpect("7 8 ");
 }
 
-// Global pointer operand to * must load into scratch and use that register; must not
-// call getAssignedRegister on the global home (no register cache on globals).
+// Global pointer operand to * must load into scratch and use that register (globals are
+// never register-cached).
 TEST(Compiler, readThroughGlobalPointer) {
     SourceProgram program{R"prg(int printf(const char *, ...);
 int scanf(const char *, ...);

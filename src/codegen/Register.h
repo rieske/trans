@@ -5,8 +5,6 @@
 
 namespace codegen {
 
-class Value;
-
 class Register {
 public:
     explicit Register(std::string name);
@@ -18,16 +16,8 @@ public:
 
     const std::string& getName() const;
 
-    bool containsUnstoredValue() const;
-    Value* getValue() const;
-
-    void assign(Value* value);
-    void free();
-
 private:
     std::string name;
-
-    Value* valueHeld { nullptr };
 };
 
 } // namespace codegen

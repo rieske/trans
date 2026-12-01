@@ -27,31 +27,11 @@ Value::Value(int id, int index, Type type, int sizeInBytes,
 Value Value::withIndex(int newIndex) const {
     Value copy = *this;
     copy.index = newIndex;
-    copy.assignedRegister = nullptr;
     return copy;
 }
 
 int Value::id() const {
     return id_;
-}
-
-void Value::assignRegister(Register* reg) {
-    assignedRegister = reg;
-}
-
-bool Value::isStored() const {
-    return !assignedRegister;
-}
-
-void Value::removeRegister(Register* reg) {
-    if (reg == assignedRegister) {
-        assignedRegister = nullptr;
-    }
-}
-
-Register& Value::getAssignedRegister() const {
-    require(assignedRegister, "assigned register");
-    return *assignedRegister;
 }
 
 int Value::getIndex() const {

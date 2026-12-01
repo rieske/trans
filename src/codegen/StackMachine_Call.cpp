@@ -36,6 +36,9 @@ void StackMachine::emitGprExtend(type::sysv::GprExtend ext, int size, const Memo
 }
 
 MemoryOperand StackMachine::homeOperand(const Value& symbol, int spDelta, int byteOffset) const {
+    if (registers->registerOf(symbol)) {
+        internalError("home access to a register-cached value");
+    }
     const Address home = addressOf(symbol);
     const bool spRelative = !home.isGlobal() && home.frameBase() == FrameBase::StackPointer;
     return memoryOperand(home, byteOffset + (spRelative ? spDelta : 0));
@@ -71,8 +74,7 @@ void StackMachine::loadPromoted(Value& symbol, Register& dest) {
 }
 
 void StackMachine::loadWord(Value& symbol, int wordIndex, Register& dest, int spDelta) {
-    if (wordIndex == 0 && !residesInMemory(symbol)
-            && type::object_abi::valueWords(symbol.getSizeInBytes()) == 1) {
+    if (!residesInMemory(symbol)) {
         copyToRegister(symbol, dest);
         return;
     }
@@ -281,8 +283,8 @@ void StackMachine::emitCall(bool indirect, int target, int memoryReturnDest) {
     if (indirect) {
         auto& targetValue = resolve(target);
         Register& targetReg = registers->getIndirectCallTargetRegister();
-        if (!residesInMemory(targetValue) && type::object_abi::valueWords(targetValue.getSizeInBytes()) == 1) {
-            Register& current = targetValue.getAssignedRegister();
+        if (!residesInMemory(targetValue)) {
+            Register& current = cachedRegister(targetValue);
             if (&current != &targetReg) {
                 assembly << instructionSet->mov(current, targetReg);
             }

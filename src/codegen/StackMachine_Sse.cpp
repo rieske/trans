@@ -25,7 +25,7 @@ void StackMachine::loadValueToXmm(Value& v, int xmmIndex, bool destFloat32) {
     if (residesInMemory(v)) {
         emitLoad(v, tmp);
     } else {
-        assembly << instructionSet->mov(v.getAssignedRegister(), tmp);
+        assembly << instructionSet->mov(cachedRegister(v), tmp);
     }
     if (v.getType() == Type::INTEGRAL) {
         if (destFloat32) {
@@ -87,8 +87,8 @@ bool StackMachine::tryNumericAssignConvert(Value& operand, Value& result, bool u
         return false;
     }
 
-    Register& src = residesInMemory(operand) ? assignRegisterTo(operand) : operand.getAssignedRegister();
-    Register& dst = residesInMemory(result) ? get64BitRegisterExcluding(src) : result.getAssignedRegister();
+    Register& src = materialize(operand);
+    Register& dst = residesInMemory(result) ? get64BitRegisterExcluding(src) : cachedRegister(result);
 
     if (srcF && !dstF) {
         const bool srcFloat32 = isSseFloat32(operand);
