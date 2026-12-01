@@ -103,19 +103,32 @@ protected:
         EXPECT_TRUE(holds(reg, val));
     }
 
-    void expectAddResultExtendedWith(int size, type::sysv::GprExtend ext, const std::string& extend) {
+    Value narrow(std::string name, int index, int size, type::sysv::GprExtend ext) {
         type::sysv::Classification cls = type::sysv::integerScalar(size);
         cls.gprExtend = ext;
-        Value a { names.intern("a"), 0, Type::INTEGRAL, size, cls };
-        Value b { names.intern("b"), 1, Type::INTEGRAL, size, cls };
-        Value r { names.intern("r"), 2, Type::INTEGRAL, size, cls };
+        return { names.intern(std::move(name)), index, Type::INTEGRAL, size, cls };
+    }
+
+    void expectNarrowAdd(int size, type::sysv::GprExtend ext, const std::string& extension) {
+        Value a = narrow("a", 0, size, ext);
+        Value b = narrow("b", 1, size, ext);
+        Value r = narrow("r", 2, size, ext);
         registers->bind(*rax, a);
         registers->bind(*rbx, b);
         StackMachine stackMachine { &assemblyCode, att, *registers, names };
         stackMachine.setScope({ a, b, r });
         stackMachine.add(a.id(), b.id(), r.id());
-        expectCode("\tmovq %rax, %rcx\n\taddl %ebx, %ecx\n\t" + extend + "\n");
+        expectCode("\tmovq %rax, %rcx\n\taddl %ebx, %ecx\n" + extension);
         expectRegisterContains(rcx, r);
+    }
+
+    void expectRegisterCachedWiden(Value operand, Value result, bool signHighWord, const std::string& code) {
+        registers->bind(*rax, operand);
+        StackMachine stackMachine { &assemblyCode, att, *registers, names };
+        stackMachine.setScope({ operand, result });
+        stackMachine.widenInteger(operand.id(), result.id(), signHighWord);
+        expectCode(code);
+        expectRegisterContains(rbx, result);
     }
 
     Procedure testProc(std::string name, std::vector<Value> locals = {}, std::vector<Value> args = {},
@@ -672,11 +685,38 @@ TEST_F(StackMachineTest, sub_mem_mem) {
 }
 
 TEST_F(StackMachineTest, add_signedIntResultIsSignExtendedInItsRegister) {
-    expectAddResultExtendedWith(4, type::sysv::GprExtend::Sign, "movslq %ecx, %rcx");
+    expectNarrowAdd(4, type::sysv::GprExtend::Sign, "\tmovslq %ecx, %rcx\n");
 }
 
 TEST_F(StackMachineTest, add_unsignedCharResultIsZeroExtendedInItsRegister) {
-    expectAddResultExtendedWith(1, type::sysv::GprExtend::Zero, "movzbq %cl, %rcx");
+    expectNarrowAdd(1, type::sysv::GprExtend::Zero, "\tmovzbq %cl, %rcx\n");
+}
+
+TEST_F(StackMachineTest, add_unsignedIntResultIsAlreadyExtendedByThe32BitAdd) {
+    expectNarrowAdd(4, type::sysv::GprExtend::Zero, "");
+}
+
+TEST_F(StackMachineTest, widen_registerCachedIntIsARegisterCopy) {
+    expectRegisterCachedWiden(narrow("i", 0, 4, type::sysv::GprExtend::Sign),
+            Value { names.intern("l"), 1, Type::INTEGRAL, 8 }, true, "\tmovq %rax, %rbx\n");
+}
+
+TEST_F(StackMachineTest, widen_signedCharToUnsignedStillZeroExtends) {
+    expectRegisterCachedWiden(narrow("c", 0, 1, type::sysv::GprExtend::Sign),
+            narrow("u", 1, 4, type::sysv::GprExtend::Zero), false, "\tmovq %rax, %rbx\n\tmovl %ebx, %ebx\n");
+}
+
+TEST_F(StackMachineTest, dereference_narrowLoadIsNotExtendedAgain) {
+    Value p = intValue("p");
+    Value c = narrow("c", 1, 1, type::sysv::GprExtend::Sign);
+    registers->bind(*rax, p);
+    StackMachine stackMachine { &assemblyCode, att, *registers, names };
+    stackMachine.setScope({ p, c });
+
+    stackMachine.dereference(p.id(), c.id());
+
+    expectCode("\tmovsbq (%rax), %rbx\n");
+    expectRegisterContains(rbx, c);
 }
 
 TEST_F(StackMachineTest, add_reg_reg) {

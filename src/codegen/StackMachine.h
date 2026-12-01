@@ -148,7 +148,7 @@ private:
             std::vector<Register*> extraExclude = {});
     void copyBytes(Register& srcBase, Register& destBase, int n,
             const std::vector<Register*>& extraExclude = {});
-    void emitIntegerDivide(Value& left, Value& right, bool signedDiv);
+    int emitIntegerDivide(Value& left, Value& right, bool signedDiv);
     void loadEightbyteToXmm(Value& symbol, int eightbyte, int xmmIndex, int spDelta,
             const std::vector<Register*>& exclude);
     void storeEightbyteFromXmm(int xmmIndex, Value& symbol, int eightbyte,
@@ -251,7 +251,8 @@ private:
     void emitComplexX87Store(Value& symbol);
     void emitLoad(Value& symbol, Register& dest);
     void emitStore(Register& source, Value& symbol);
-    void bindResult(Register& reg, Value& result);
+    void bindResult(Register& reg, Value& result,
+            type::sysv::GprForm held = { 8, type::sysv::GprExtend::None });
     int promotedBytes(const Value& value) const;
     MemoryOperand homeOperand(const Value& symbol, int spDelta, int byteOffset = 0) const;
     void emitGprExtend(type::sysv::GprExtend ext, int size, const MemoryOperand& source, Register& dest);
@@ -259,7 +260,6 @@ private:
     void loadPromoted(Value& symbol, Register& dest);
     void storeObject(Register& source, const MemoryOperand& dest, int n);
     void copyToRegister(Value& symbol, Register& dest);
-    void canonicalize(Register& reg, Value& symbol);
     Register& materialize(Value& symbol);
     Register& materializeExcluding(Value& symbol, Register& exclude);
     void stepLvalue(Value& operand, bool increment, int step);

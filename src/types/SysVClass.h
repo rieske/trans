@@ -36,6 +36,17 @@ enum class GprExtend {
     Zero
 };
 
+// A value in a GPR, extended from its low bytes per ext; None is a full 64-bit value.
+struct GprForm {
+    int bytes;
+    GprExtend ext;
+};
+
+inline bool alreadyExtended(GprForm held, GprForm wanted) {
+    return held.bytes <= wanted.bytes
+            && (held.ext == wanted.ext || (held.ext == GprExtend::Zero && held.bytes < wanted.bytes));
+}
+
 // After merge: MEMORY (count 0), empty, or 1-2 eightbytes.
 struct Classification {
     bool memory { false };
