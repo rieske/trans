@@ -58,8 +58,18 @@ inline std::string nonStaticFollowsStaticMessage(const std::string& name) {
     return "non-static declaration of `" + name + "` follows static declaration";
 }
 
-// Skip the object load: Result is the lvalue address (same form as array a[i]).
+// Skip the object load: Result is the named object, or the lvalue address (same form as array a[i]).
 inline void markAddressOnly(ast::Expression& expr, symbols::AnnotationStore& store) {
+    if (expr.exprKind() == ast::ExprKind::GenericSelection) {
+        auto& selected = static_cast<ast::GenericSelection&>(expr).selectedExpression();
+        markAddressOnly(selected, store);
+        expr.takeValueFrom(selected, store);
+        return;
+    }
+    if (auto* object = store.object(&expr)) {
+        expr.setTypeAndResult(store, *object);
+        return;
+    }
     auto* lv = expr.getLvalueSymbol(store);
     if (!lv || expr.holdsAggregateAddress()) {
         return;

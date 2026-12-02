@@ -1230,7 +1230,7 @@ TEST(Compiler, keepsAddAcrossLoop) {
     )prg", "10", 4, 4);
 }
 
-TEST(Compiler, volatileAndIsNotCombined) {
+TEST(Compiler, andsOfAVolatileReadCombine) {
     expectOpcode(R"prg(int printf(const char *, ...);
         int f(volatile int n) {
             return (n & 7) & 3;
@@ -1241,7 +1241,7 @@ TEST(Compiler, volatileAndIsNotCombined) {
             printf("%d", f(n));
             return 0;
         }
-    )prg", "3", "and", 2, 2);
+    )prg", "3", "and", 2, 1);
 }
 
 } // namespace

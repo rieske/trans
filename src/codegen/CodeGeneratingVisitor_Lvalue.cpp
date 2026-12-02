@@ -7,6 +7,10 @@
 namespace codegen {
 
 void CodeGeneratingVisitor::emitStore(ast::Expression& target, int value) {
+    if (const auto* object = store_.object(&target)) {
+        emitAssignUnlessSame(value, id(*object), true);
+        return;
+    }
     auto* lvalue = target.getLvalueSymbol(store_);
     if (!lvalue) {
         emitAssignUnlessSame(value, id(*target.getResultSymbol(store_)));

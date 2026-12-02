@@ -1108,7 +1108,7 @@ void killCopy(std::unordered_map<int, int>& copy, int id) {
 
 bool isEligibleCopy(const Instruction& inst, const ValueIndex& values,
         const std::unordered_set<int>& addressTaken) {
-    if (inst.op != Op::Assign) {
+    if (inst.op != Op::Assign || inst.volatileAccess) {
         return false;
     }
     if (addressTaken.count(inst.arg0) != 0 || addressTaken.count(inst.result) != 0) {
@@ -1541,6 +1541,9 @@ void forwardLocalLoads(Procedure& procedure) {
         }
         if (inst.op == Op::AddressOf) {
             pointsTo[inst.result] = inst.arg0;
+        } else if (inst.op == Op::Assign && inst.volatileAccess) {
+            pointsTo.erase(inst.result);
+            valueOf.kill(inst.result);
         } else if (inst.op == Op::Assign) {
             rewrite(inst.arg0);
             const auto srcPtr = pointsTo.find(inst.arg0);
@@ -1965,7 +1968,7 @@ void coalesceCopies(Procedure& procedure, const std::unordered_map<int, Value>& 
     std::vector<char> dropped(body.size(), 0);
     const auto coalescible = [&](std::size_t j) -> std::optional<std::size_t> {
         const Instruction& copy = body[j];
-        if (copy.op != Op::Assign || copy.imm != 0 || copy.arg0 == copy.result) {
+        if (copy.op != Op::Assign || copy.imm != 0 || copy.volatileAccess || copy.arg0 == copy.result) {
             return std::nullopt;
         }
         const int temp = copy.arg0;

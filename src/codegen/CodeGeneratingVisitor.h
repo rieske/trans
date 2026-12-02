@@ -115,7 +115,7 @@ private:
     int addScratchValue(const type::Type& scratchType);
     void generateDiscarded(ast::Expression& expression);
     void generateBlockItems(ast::Block& block, const ast::Expression* value);
-    void emitAssignUnlessSame(int src, int dest);
+    void emitAssignUnlessSame(int src, int dest, bool volatileAccess = false);
     void emitSizeofProduct(const type::Type& measured, int result);
     struct ScaledIndex {
         int name;

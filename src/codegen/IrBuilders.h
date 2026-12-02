@@ -85,8 +85,10 @@ inline Instruction dec(int operand, int step = 1) {
     i.imm = step;
     return i;
 }
-inline Instruction assign(int operand, int result) {
-    return detail::unary(Op::Assign, operand, result);
+inline Instruction assign(int operand, int result, bool volatileAccess = false) {
+    Instruction i = detail::unary(Op::Assign, operand, result);
+    i.volatileAccess = volatileAccess;
+    return i;
 }
 inline Instruction widen(int operand, int result, bool signHighWord) {
     Instruction i = detail::unary(Op::Widen, operand, result);

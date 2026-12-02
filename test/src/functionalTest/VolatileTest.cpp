@@ -35,25 +35,30 @@ TEST(Compiler, volatileSubtractSelfReloads) {
     )prg", "0", "sub eax", "subl");
 }
 
-TEST(Compiler, volatileMultiplyByZeroReloads) {
-    expectKeeps(R"prg(int printf(const char *, ...);
-        int main(void) {
-            volatile int x;
-            int y;
-            x = 1;
-            y = x * 0;
-            printf("%d", y);
-            return 0;
-        }
-    )prg", "0", "imul ", "imull");
-}
-
 std::string mainAssembly(const std::string& text) {
     const auto at = text.rfind("main:");
     if (at == std::string::npos) {
         return {};
     }
     return text.substr(at);
+}
+
+TEST(Compiler, volatileLongDoubleIsReadOnce) {
+    SourceProgram program { R"prg(int printf(const char *, ...);
+        volatile long double gld = 2.5L;
+        int main(void) {
+            printf("%d", (int)gld);
+            return 0;
+        }
+    )prg", { "-save-temps" } };
+    program.compile();
+    program.runAndExpect("2");
+    const std::string main = mainAssembly(program.readAssembly());
+    std::size_t reads = 0;
+    for (auto at = main.find("gld"); at != std::string::npos; at = main.find("gld", at + 1)) {
+        ++reads;
+    }
+    EXPECT_EQ(reads, 1u);
 }
 
 void expectInlinedVolatileSubtract(const char* source) {

@@ -43,7 +43,8 @@ int main(void) {
             const std::string type = choose({ "unsigned", "unsigned long", "unsigned char", "unsigned short",
                     "signed char", "short", "int" });
             const std::string init = std::to_string(between(0, 100));
-            out += "  " + type + " v" + std::to_string(i) + " = (" + type + ")opq(" + init + ");\n";
+            const std::string qualifier = between(0, 3) == 0 ? "volatile " : "";
+            out += "  " + qualifier + type + " v" + std::to_string(i) + " = (" + type + ")opq(" + init + ");\n";
         }
         out += "  unsigned ua = (unsigned)opq(11);\n  unsigned long ub = opq(13);\n";
         out += "  unsigned *pa = &ua;\n  unsigned long *pb = " + pbTarget + ";\n";

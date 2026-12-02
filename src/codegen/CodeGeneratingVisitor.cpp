@@ -58,9 +58,9 @@ int CodeGeneratingVisitor::id(const symbols::LabelEntry& label) {
     return module_.strings.intern(label.getName());
 }
 
-void CodeGeneratingVisitor::emitAssignUnlessSame(int src, int dest) {
+void CodeGeneratingVisitor::emitAssignUnlessSame(int src, int dest, bool volatileAccess) {
     if (src != dest) {
-        emit(ir::assign(src, dest));
+        emit(ir::assign(src, dest, volatileAccess));
     }
 }
 

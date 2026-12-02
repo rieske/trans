@@ -56,6 +56,11 @@ public:
     }
     ValueEntry* caseTemp(NodeRef node) { return value(node, ValueSlot::CaseTemp); }
 
+    void setObject(NodeRef node, ValueEntry value) {
+        setValue(node, ValueSlot::Object, std::move(value));
+    }
+    ValueEntry* object(NodeRef node) { return value(node, ValueSlot::Object); }
+
     void setHolder(NodeRef node, ValueEntry value) {
         setValue(node, ValueSlot::Holder, std::move(value));
     }

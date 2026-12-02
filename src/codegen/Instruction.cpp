@@ -111,7 +111,7 @@ OpContract opContract(Op op) {
     case Op::UnaryNot:
         return { InstructionClass::Ordinary, FArg0 | FResult, MemoryEffect::None };
     case Op::Assign:
-        return { InstructionClass::Ordinary, FArg0 | FResult | FImm, MemoryEffect::None };
+        return { InstructionClass::Ordinary, FArg0 | FResult | FImm | FVolatileAccess, MemoryEffect::None };
     case Op::LvalueAssign:
         return { InstructionClass::Ordinary, FArg0 | FResult | FVolatileAccess, MemoryEffect::Writes };
     case Op::VaArg:

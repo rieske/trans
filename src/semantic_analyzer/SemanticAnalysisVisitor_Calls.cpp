@@ -234,6 +234,15 @@ void SemanticAnalysisVisitor::visit(ast::IdentifierExpression& identifier) {
             setFunctionDesignator(identifier, symbolTable, annotations());
             return;
         }
+        const type::Type& objectType = entry->getType();
+        if (objectType.isVolatile() && type::isProductScalar(objectType)
+                && objectType.getSize() <= type::object_abi::MACHINE_WORD_SIZE && !symbolTable.isAtFileScope()) {
+            identifier.setTypeAndResult(annotations(),
+                    symbolTable.createTemporarySymbol(type::afterLvalueConversion(objectType)));
+            identifier.setType(objectType);
+            annotations().setObject(&identifier, *entry);
+            return;
+        }
         identifier.setTypeAndResult(annotations(), *entry);
         return;
     }

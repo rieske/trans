@@ -42,7 +42,7 @@ enum class Op {
     UnaryNot,            // arg0 result
     Inc,                 // arg0 imm(step)
     Dec,                 // arg0 imm(step)
-    Assign,              // arg0 result imm(1 = unsigned integer to float, or float to unsigned 64-bit)
+    Assign,              // arg0 result imm(1 = unsigned integer to float, or float to unsigned 64-bit) volatileAccess
     Widen,               // arg0 result imm(signHighWord)
     AssignConstant,      // arg0 result arg1(high, optional)
     AssignLabelAddress,  // arg0(label) result

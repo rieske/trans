@@ -336,10 +336,11 @@ TEST(Instruction, unusedFieldOnVoidReturnIsInvalid) {
     EXPECT_THROW(validateInstruction(i), std::logic_error);
 }
 
-TEST(Instruction, onlyLoadsAndStoresCarryTheVolatileFlag) {
+TEST(Instruction, onlyAccessesCarryTheVolatileFlag) {
     validateInstruction(ir::dereference(0, 1, true));
     validateInstruction(ir::lvalueAssign(0, 1, true));
-    Instruction i = ir::assign(0, 1);
+    validateInstruction(ir::assign(0, 1, true));
+    Instruction i = ir::add(0, 1, 2);
     i.volatileAccess = true;
     EXPECT_THROW(validateInstruction(i), std::logic_error);
 }
