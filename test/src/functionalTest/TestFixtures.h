@@ -65,4 +65,8 @@ class SourceProgram : public Program {
     const std::string programDirectory;
 };
 
+// Builds the program with gcc and with trans, each linked with test/programs/volatileAccessCounter.c,
+// and expects the same output. The program lists the volatile objects to count in watched.
+void expectMatchesGcc(SourceProgram& program);
+
 #endif /* TEST_FIXTURES_H_ */

@@ -61,10 +61,6 @@ std::vector<std::string> mainLinesMatching(const char* source, const char* outpu
     return matching;
 }
 
-void expectMainAccesses(const char* source, const char* output, const std::string& symbol, std::size_t accesses) {
-    EXPECT_EQ(mainLinesMatching(source, output, std::regex { symbol }).size(), accesses);
-}
-
 const std::regex throughPointer { R"(\(%r(?!bp\b|sp\b|ip\b)[a-z0-9]+\)|\[r(?!bp\b|sp\b|el\b)[a-z0-9]+)" };
 const std::regex narrowRegister { R"(%e[a-z]{2}\b|%r[0-9]+d\b|\be[a-z]{2}\b|\br[0-9]+d\b)" };
 const std::regex x87Access { R"(\bfld|\bfstp)" };
@@ -72,40 +68,6 @@ const std::regex x87Access { R"(\bfld|\bfstp)" };
 std::size_t countMatching(const std::vector<std::string>& lines, const std::regex& pattern) {
     return static_cast<std::size_t>(std::count_if(lines.begin(), lines.end(),
             [&](const std::string& line) { return std::regex_search(line, pattern); }));
-}
-
-TEST(Compiler, volatileLongDoubleIsReadOnce) {
-    expectMainAccesses(R"prg(int printf(const char *, ...);
-        volatile long double gld = 2.5L;
-        int main(void) {
-            printf("%d", (int)gld);
-            return 0;
-        }
-    )prg", "2", "gld", 1);
-}
-
-TEST(Compiler, volatileLongDoubleIsReadAndWrittenOnce) {
-    expectMainAccesses(R"prg(int printf(const char *, ...);
-        volatile long double gld = 2.5L;
-        int main(void) {
-            long double x = gld;
-            gld = x;
-            printf("%d", (int)x);
-            return 0;
-        }
-    )prg", "2", "gld", 2);
-}
-
-TEST(Compiler, volatileComplexLongDoubleIsAccessedPerElement) {
-    expectMainAccesses(R"prg(int printf(const char *, ...);
-        volatile _Complex long double gcl = 2.5L;
-        int main(void) {
-            _Complex long double x = gcl;
-            gcl = x;
-            printf("%d", (int)x);
-            return 0;
-        }
-    )prg", "2", "gcl", 4);
 }
 
 TEST(Compiler, volatileComplexFloatIsAccessedPerElement) {
@@ -120,18 +82,6 @@ TEST(Compiler, volatileComplexFloatIsAccessedPerElement) {
     )prg", "2", std::regex { "gcf" });
     EXPECT_EQ(accesses.size(), 4u);
     EXPECT_EQ(countMatching(accesses, narrowRegister), 4u);
-}
-
-TEST(Compiler, volatileInt128IsAccessedPerWord) {
-    expectMainAccesses(R"prg(int printf(const char *, ...);
-        volatile __int128 gwide = 2;
-        int main(void) {
-            __int128 x = gwide;
-            gwide = x;
-            printf("%d", (int)x);
-            return 0;
-        }
-    )prg", "2", "gwide", 4);
 }
 
 TEST(Compiler, volatileLongDoubleThroughAPointerIsAccessedOnceEachWay) {
@@ -160,15 +110,48 @@ TEST(Compiler, volatileComplexFloatThroughAPointerIsAccessedPerElement) {
     )prg", "2", throughPointer), narrowRegister), 4u);
 }
 
-TEST(Compiler, volatileVlaBoundIsReadOnce) {
-    expectMainAccesses(R"prg(int printf(const char *, ...);
-        volatile int gi = 3;
+TEST(Compiler, volatileAccessCountsMatchGcc) {
+    SourceProgram program { R"prg(int printf(const char *, ...);
+        volatile _Bool vb = 1;
+        volatile float vf = 1.5f;
+        volatile double vd = 2.5;
+        volatile long double vld = 3.5L;
+        volatile _Complex float vcf = 1.5f;
+        volatile _Complex double vcd = 2.5;
+        volatile _Complex long double vcl = 3.5L;
+        volatile __int128 vw = 6;
+        volatile int vn = 3;
+        volatile long double *pld = &vld;
+        volatile _Complex float *pcf = &vcf;
+        struct Watched { volatile void *address; unsigned long size; const char *name; };
+        const struct Watched watched[] = { { &vb, sizeof vb, "vb" }, { &vf, sizeof vf, "vf" },
+            { &vd, sizeof vd, "vd" }, { &vld, sizeof vld, "vld" }, { &vcf, sizeof vcf, "vcf" },
+            { &vcd, sizeof vcd, "vcd" }, { &vcl, sizeof vcl, "vcl" }, { &vw, sizeof vw, "vw" },
+            { &vn, sizeof vn, "vn" } };
+        const int watchedCount = sizeof watched / sizeof *watched;
         int main(void) {
-            int a[gi];
-            printf("%d %d", (int)sizeof a, (int)sizeof a);
+            long double ld = vld;
+            vld = ld + vd;
+            vb = !vb;
+            vb++;
+            vf += 1;
+            vd *= vf;
+            vcf = vcf * 2;
+            vcd += vcd;
+            vcl = vcl + 1;
+            vw++;
+            vw += vw;
+            *pld += 1;
+            *pcf = *pcf;
+            vld;
+            (void)vcd;
+            vw;
+            int a[vn];
+            printf("%d %d %d %d %d %d\n", (int)vld, vb, (int)vf, (int)vw, (int)sizeof a, (int)sizeof a);
             return 0;
         }
-    )prg", "12 12", "gi", 1);
+    )prg" };
+    expectMatchesGcc(program);
 }
 
 void expectInlinedVolatileSubtract(const char* source) {

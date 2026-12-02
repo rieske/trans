@@ -1,7 +1,5 @@
 #include "TestFixtures.h"
 
-#include "util/Process.h"
-
 #include <cstdlib>
 #include <initializer_list>
 #include <random>
@@ -21,7 +19,8 @@ class ProgramGenerator {
         // The helpers are called through volatile pointers so the inliner cannot see their bodies.
         // gz and z are written only next to a restore() call and never read, so results do not
         // depend on whether the call or the write comes first. w0-w2 are written only as values that
-        // nothing else in the same expression reads.
+        // nothing else in the same expression reads. gn is reached only through the volatile pn,
+        // because only volatile accesses have a count gcc and trans must agree on.
         std::string out = R"(int printf(const char *, ...);
 unsigned long opqBody(unsigned long x) { return x * 3 + 1; }
 void touchBody(unsigned *p, unsigned long *q) { *p = *p * 5 + 3; *q = *q * 7 + 1; }
@@ -37,6 +36,19 @@ unsigned gz;
 )" + zType + R"( *pz;
 unsigned long restoreBody(void) { gz = 7; *pz = 9; return 0; }
 unsigned long (*volatile restore)(void) = restoreBody;
+volatile unsigned vg0 = 3;
+volatile unsigned long vg1 = 5;
+volatile signed char vg2 = 7;
+volatile unsigned short vg3 = 11;
+volatile unsigned vga[4] = { 1, 2, 3, 4 };
+volatile struct { unsigned long a; unsigned short b; } vgr = { 13, 17 };
+volatile unsigned *vq = vga + 2;
+unsigned long gn = 19;
+struct Watched { volatile void *address; unsigned long size; const char *name; };
+const struct Watched watched[] = { { &vg0, sizeof vg0, "vg0" }, { &vg1, sizeof vg1, "vg1" },
+    { &vg2, sizeof vg2, "vg2" }, { &vg3, sizeof vg3, "vg3" }, { &vga, sizeof vga, "vga" }, { &vgr, sizeof vgr, "vgr" },
+    { &gn, sizeof gn, "gn" } };
+const int watchedCount = sizeof watched / sizeof *watched;
 int main(void) {
 )";
         for (int i = 0; i < variableCount; ++i) {
@@ -51,6 +63,7 @@ int main(void) {
         out += "  unsigned la[4] = { 0, 0, 0, 0 };\n  unsigned long lb[4] = { 0, 0, 0, 0 };\n";
         out += "  " + zType + " z = 9;\n  pz = &z;\n";
         out += "  unsigned long w0 = 1;\n  unsigned short w1 = 65535;\n  unsigned char w2 = 255;\n";
+        out += "  volatile unsigned long *pn = &gn;\n";
         const int statementCount = between(10, 30);
         for (int i = 0; i < statementCount; ++i) {
             out += statement(0);
@@ -60,6 +73,8 @@ int main(void) {
             out += "  printf(\"%lu \", (unsigned long)v" + std::to_string(i) + ");\n";
         }
         out += "  printf(\"%lu %u %u \", w0, (unsigned)w1, (unsigned)w2);\n";
+        out += "  printf(\"%u %lu %d %u %u %u %u %u %lu %u %lu \", vg0, vg1, vg2, vg3, vga[0], vga[1], vga[2],"
+               " vga[3], vgr.a, vgr.b, *pn);\n";
         out += "  printf(\"%u %lu %u %u %u %u %lu %lu %lu %lu %u %lu %lu\\n\", ua, ub, la[0], la[1], la[2], la[3],"
                " lb[0], lb[1], lb[2], lb[3], gu, gul, h);\n  return 0;\n}\n";
         return out;
@@ -79,7 +94,7 @@ int main(void) {
     }
 
     std::string expression(int depth) {
-        switch (between(0, depth < expressionDepthLimit ? 10 : 4)) {
+        switch (between(0, depth < expressionDepthLimit ? 11 : 5)) {
         case 0:
             return variable();
         case 1:
@@ -91,18 +106,20 @@ int main(void) {
         case 4:
             return choose({ "ua", "ub", "gu", "gul", "la[1]", "lb[2]" });
         case 5:
-            return "g[(" + expression(depth + 1) + ") & 15]";
+            return volatileObject(depth);
         case 6:
+            return "g[(" + expression(depth + 1) + ") & 15]";
+        case 7:
             return "gl[(" + expression(depth + 1) + ") & 15]";
-        case 7: {
+        case 8: {
             const std::string left = expression(depth + 1);
             const std::string op = choose({ "+", "-", "*", "&", "|", "^" });
             const std::string right = expression(depth + 1);
             return "(" + left + " " + op + " " + right + ")";
         }
-        case 8:
+        case 9:
             return "opq(" + expression(depth + 1) + ")";
-        case 9: {
+        case 10: {
             const std::string a = expression(depth + 1);
             const std::string b = expression(depth + 1);
             const std::string c = expression(depth + 1);
@@ -115,8 +132,15 @@ int main(void) {
         }
     }
 
+    std::string volatileObject(int depth) {
+        if (depth < expressionDepthLimit && between(0, 7) == 0) {
+            return "vga[(" + expression(depth + 1) + ") & 3]";
+        }
+        return choose({ "vg0", "vg1", "vg2", "vg3", "vgr.a", "vgr.b", "*vq", "*pn" });
+    }
+
     std::string lvalue() {
-        switch (between(0, 7)) {
+        switch (between(0, 8)) {
         case 0:
             return variable();
         case 1:
@@ -131,6 +155,8 @@ int main(void) {
             return "lb[(" + expression(1) + ") & 3]";
         case 6:
             return "g[(" + expression(1) + ") & 15]";
+        case 7:
+            return volatileObject(1);
         default:
             return "gl[(" + expression(1) + ") & 15]";
         }
@@ -167,7 +193,7 @@ int main(void) {
 
     std::string statement(int depth) {
         const std::string indent(static_cast<std::size_t>(2 * depth + 2), ' ');
-        const int kind = between(0, 12);
+        const int kind = between(0, 13);
         if (kind <= 4) {
             const std::string target = lvalue();
             const std::string op = choose({ "=", "+=", "^=", "|=" });
@@ -229,6 +255,14 @@ int main(void) {
         if (kind == 12) {
             return vlaBlockWithChangedBounds(indent);
         }
+        if (kind == 13) {
+            if (between(0, 1)) {
+                return indent + "(void)" + expression(0) + ";\n";
+            }
+            const std::string read = volatileObject(1);
+            return indent + "{ unsigned long da = 0; int dk = 0; do da += *pn ^ " + read
+                    + "; while (++dk < 3); ub ^= da; }\n";
+        }
         return indent + "ua = " + expression(0) + ";\n";
     }
 
@@ -266,17 +300,7 @@ class DifferentialFuzz : public testing::TestWithParam<int> {};
 
 TEST_P(DifferentialFuzz, matchesGcc) {
     SourceProgram program { ProgramGenerator(static_cast<unsigned>(GetParam())).generate() };
-    const std::string reference = program.getSourceFilePath() + ".gcc";
-    const auto build = util::runProcess({ "gcc", "-w", "-O0", "-fsanitize=undefined", "-fsanitize-trap=all",
-            "-o", reference, program.getSourceFilePath() });
-    ASSERT_EQ(build.exitCode, 0) << build.stderrOutput;
-    const auto expected = util::runProcess({ reference });
-    if (expected.exitCode != 0) {
-        GTEST_SKIP() << "undefined behavior in the gcc reference run";
-    }
-
-    program.compile();
-    program.runAndExpect(expected.stdoutOutput);
+    expectMatchesGcc(program);
 }
 
 int seedCount() {
