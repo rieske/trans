@@ -120,7 +120,8 @@ struct IntermediateRepresentation {
 };
 
 void internProcedureTemps(IrStringTable& strings, Procedure& procedure);
-int addFrameTemp(IrStringTable& strings, Procedure& procedure, const type::Type& type);
+int addFrameTemp(IrStringTable& strings, Procedure& procedure, const type::Type& type,
+        bool expressionTemp = true);
 Value valueFromSymbol(IrStringTable& strings, const symbols::ValueEntry& symbol);
 
 enum class InstructionClass { Label, Terminator, Ordinary };

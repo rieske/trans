@@ -121,6 +121,10 @@ void SemanticAnalysisVisitor::visit(ast::Declaration& declaration) {
     declaration.visitSpecifiers(*this);
 
     const auto& declSpecs = declaration.getDeclarationSpecifiers();
+    if (symbolTable.isAtFileScope() && type::isVariablyModified(declSpecs.getResolvedType())) {
+        semanticError("array size is not a non-negative constant expression",
+                arrayBoundContext(declSpecs.getResolvedType(), vlaTable()));
+    }
     if (declSpecs.isTypedef()) {
         if (!declSpecs.getFunctionSpecifiers().empty() && !declaration.getDeclarators().empty()) {
             semanticError("function specifier may only appear in a function declaration",

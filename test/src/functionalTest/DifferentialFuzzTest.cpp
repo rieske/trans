@@ -167,7 +167,7 @@ int main(void) {
 
     std::string statement(int depth) {
         const std::string indent(static_cast<std::size_t>(2 * depth + 2), ' ');
-        const int kind = between(0, 11);
+        const int kind = between(0, 12);
         if (kind <= 4) {
             const std::string target = lvalue();
             const std::string op = choose({ "=", "+=", "^=", "|=" });
@@ -226,7 +226,35 @@ int main(void) {
             const std::string rest = expression(1);
             return indent + target + " " + op + " (" + w + " " + writeOp + " " + value + ") + " + rest + ";\n";
         }
+        if (kind == 12) {
+            return vlaBlockWithChangedBounds(indent);
+        }
         return indent + "ua = " + expression(0) + ";\n";
+    }
+
+    std::string vlaBlockWithChangedBounds(const std::string& indent) {
+        const std::string in = indent + "  ";
+        std::string out = indent + "{\n";
+        out += in + "int vr = (int)((" + expression(1) + ") & 3) + 1;\n";
+        out += in + "int vc = (int)((" + expression(1) + ") & 3) + 1;\n";
+        out += between(0, 1) ? in + "typedef unsigned long vt[vc];\n" + in + "vt va[vr];\n"
+                             : in + "unsigned long va[vr][vc];\n";
+        out += in + "for (int vi = 0; vi < vr; vi++)\n" + in + "  for (int vj = 0; vj < vc; vj++)\n";
+        out += in + "    va[vi][vj] = " + expression(1) + " + (unsigned long)(vi * 7 + vj);\n";
+        const bool viaPointer = between(0, 1);
+        const std::string view = viaPointer ? "vp" : "va";
+        if (viaPointer) {
+            out += in + "unsigned long (*vp)[vc] = va;\n";
+        }
+        out += in + "ub += ((unsigned long (*)[vc])va)[vr - 1][vc - 1];\n";
+        out += in + "ub += ((unsigned long (*)[vc]){va})[vr - 1][vc - 1];\n";
+        out += in + "vr " + choose({ "=", "+=", "^=" }) + " (int)((" + expression(1) + ") & 3);\n";
+        out += in + "vc " + choose({ "=", "+=", "^=" }) + " (int)((" + expression(1) + ") & 3);\n";
+        out += in + "ub += sizeof va + sizeof *" + view + " + " + view + "[sizeof va / sizeof *" + view
+                + " - 1][sizeof *" + view + " / sizeof **" + view + " - 1];\n";
+        out += in + "for (int vk = 0; vk < (int)(sizeof va / sizeof *va); vk++)\n";
+        out += in + "  ub += va[vk][0] + (unsigned long)vk;\n";
+        return out + indent + "}\n";
     }
 
     std::mt19937 rng;

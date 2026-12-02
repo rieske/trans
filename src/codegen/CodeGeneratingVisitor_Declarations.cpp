@@ -13,7 +13,11 @@ void CodeGeneratingVisitor::visit(ast::DeclarationSpecifiers&) {
 }
 
 void CodeGeneratingVisitor::visit(ast::Declaration& declaration) {
-    declaration.visitChildren(*this);
+    const auto specified = declaration.getDeclarationSpecifiers().getResolvedType();
+    for (const auto& declarator : declaration.getDeclarators()) {
+        captureVlaBounds(declarator->getFundamentalType(specified));
+        declarator->accept(*this);
+    }
 }
 
 void CodeGeneratingVisitor::visit(ast::Declarator& declarator) {

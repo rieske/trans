@@ -230,6 +230,7 @@ void CodeGeneratingVisitor::visit(ast::UnaryExpression& expression) {
                     id(*expression.getResultSymbol(store_))));
             return;
         }
+        captureVlaBounds(expression.operandType());
         emitSizeofProduct(expression.operandType(),
                 id(*expression.getResultSymbol(store_)));
         return;
@@ -315,6 +316,7 @@ void CodeGeneratingVisitor::visit(ast::CompoundLiteral& expression) {
     if (!object) {
         return;
     }
+    captureVlaBounds(object->getType());
     const auto& fieldStores = store_.structFieldInits(&expression);
     if (!fieldStores.empty()) {
         emitStructFieldInits(id(*object), fieldStores);
@@ -336,6 +338,7 @@ void CodeGeneratingVisitor::visit(ast::TypeCast& expression) {
     expression.visitOperand(*this);
     auto* source = expression.operandSymbol(store_);
     auto* dest = expression.getResultSymbol(store_);
+    captureVlaBounds(dest->getType());
     emitConvert(convertedResult(*expression.getOperandExpression()), id(*dest), source->getType(), dest->getType());
 }
 

@@ -29,7 +29,8 @@ void internProcedureTemps(IrStringTable& strings, Procedure& procedure) {
     }
 }
 
-int addFrameTemp(IrStringTable& strings, Procedure& procedure, const type::Type& type) {
+int addFrameTemp(IrStringTable& strings, Procedure& procedure, const type::Type& type,
+        bool expressionTemp) {
     Value scratch {
             strings.internFrameTemp(),
             0,
@@ -37,7 +38,9 @@ int addFrameTemp(IrStringTable& strings, Procedure& procedure, const type::Type&
             type.getSize(),
             type::sysv::classify(type)
     };
-    scratch.markExpressionTemp();
+    if (expressionTemp) {
+        scratch.markExpressionTemp();
+    }
     if (type.isVolatile()) {
         scratch.markVolatile();
     }
