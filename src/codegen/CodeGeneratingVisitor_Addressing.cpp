@@ -42,15 +42,11 @@ void CodeGeneratingVisitor::emitSizeofProduct(const type::Type& measured, int re
     type::Type t = measured;
     while (t.isArray()) {
         if (t.isVariableArray()) {
-            auto boundId = t.vlaBound();
-            if (boundId && !boundId->unspecified) {
-                if (!vlas_) {
-                    internalError("missing VLA expression table");
-                }
-                auto bound = vlas_->require(boundId.get());
-                bound->accept(*this);
-                mulFactor(convertedResult(*bound));
+            const auto captured = vlaBounds_.find(t.vlaBound().get());
+            if (captured == vlaBounds_.end()) {
+                internalError("VLA bound used before it was evaluated");
             }
+            mulFactor(captured->second);
         } else if (!t.isIncompleteArray()) {
             emitConst(t.getArraySize());
         }
@@ -58,6 +54,24 @@ void CodeGeneratingVisitor::emitSizeofProduct(const type::Type& measured, int re
     }
     if (!type::hasRuntimeSize(t)) {
         emitConst(t.getSize());
+    }
+}
+
+void CodeGeneratingVisitor::captureVlaBounds(const type::Type& declared) {
+    if (declared.isArray()) {
+        if (auto bound = declared.vlaBound(); bound && !bound->unspecified && !vlaBounds_.contains(bound.get())) {
+            auto expression = vlas_->require(bound.get());
+            expression->accept(*this);
+            const int captured = addFrameTemp(module_.strings, *currentProcedure_,
+                    expression->valueType(store_), false);
+            emit(ir::assign(convertedResult(*expression), captured));
+            vlaBounds_.emplace(bound.get(), captured);
+        }
+        captureVlaBounds(declared.getElementType());
+    } else if (declared.isPointer()) {
+        captureVlaBounds(declared.dereference());
+    } else if (declared.isFunction()) {
+        captureVlaBounds(declared.getFunction().getReturnType());
     }
 }
 

@@ -160,6 +160,17 @@ TEST(Compiler, volatileComplexFloatThroughAPointerIsAccessedPerElement) {
     )prg", "2", throughPointer), narrowRegister), 4u);
 }
 
+TEST(Compiler, volatileVlaBoundIsReadOnce) {
+    expectMainAccesses(R"prg(int printf(const char *, ...);
+        volatile int gi = 3;
+        int main(void) {
+            int a[gi];
+            printf("%d %d", (int)sizeof a, (int)sizeof a);
+            return 0;
+        }
+    )prg", "12 12", "gi", 1);
+}
+
 void expectInlinedVolatileSubtract(const char* source) {
     SourceProgram program { source, { "-save-temps" } };
     program.compile();

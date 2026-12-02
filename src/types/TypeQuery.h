@@ -80,6 +80,16 @@ inline bool hasUnspecifiedVlaSize(const Type& t) {
     return false;
 }
 
+inline bool isVariablyModified(const Type& t) {
+    if (t.isArray()) {
+        return t.isVariableArray() || isVariablyModified(t.getElementType());
+    }
+    if (t.isPointer()) {
+        return isVariablyModified(t.dereference());
+    }
+    return t.isFunction() && isVariablyModified(t.getFunction().getReturnType());
+}
+
 inline bool hasComputableRuntimeSize(const Type& t) {
     return hasRuntimeSize(t) && !hasUnspecifiedVlaSize(t);
 }

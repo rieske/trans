@@ -3,6 +3,7 @@
 
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 #include "Instruction.h"
@@ -117,6 +118,7 @@ private:
     void generateBlockItems(ast::Block& block, const ast::Expression* value);
     void emitAssignUnlessSame(int src, int dest, bool volatileAccess = false);
     void emitSizeofProduct(const type::Type& measured, int result);
+    void captureVlaBounds(const type::Type& declared);
     struct ScaledIndex {
         int name;
         int strideBytes;
@@ -133,6 +135,7 @@ private:
 
     symbols::AnnotationStore& store_;
     const ast::VlaExpressionTable* vlas_ { nullptr };
+    std::unordered_map<const type::VlaBound*, int> vlaBounds_;
     IntermediateRepresentation module_;
     Procedure* currentProcedure_ { nullptr };
     std::vector<Instruction>* currentBody_ { nullptr };
