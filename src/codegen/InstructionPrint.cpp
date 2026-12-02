@@ -126,13 +126,15 @@ void print(std::ostream& stream, const Instruction& instruction, const IrStringT
         stream << "\t" << name(strings, instruction.result) << " := &" << name(strings, instruction.arg0) << "\n";
         return;
     case Op::LvalueAssign:
-        stream << "\t*" << name(strings, instruction.result) << " := " << name(strings, instruction.arg0) << "\n";
+        stream << "\t*" << name(strings, instruction.result) << " := " << name(strings, instruction.arg0)
+               << (instruction.volatileAccess ? " (volatile)" : "") << "\n";
         return;
     case Op::AddressOf:
         stream << "\t" << name(strings, instruction.result) << " := &" << name(strings, instruction.arg0) << "\n";
         return;
     case Op::Dereference:
-        stream << "\t" << name(strings, instruction.result) << " := *" << name(strings, instruction.arg0) << "\n";
+        stream << "\t" << name(strings, instruction.result) << " := *" << name(strings, instruction.arg0)
+               << (instruction.volatileAccess ? " (volatile)" : "") << "\n";
         return;
     case Op::IndexAddress:
         stream << "\t" << name(strings, instruction.result) << " := &" << name(strings, instruction.arg0)

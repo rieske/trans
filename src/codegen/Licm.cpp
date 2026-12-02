@@ -107,7 +107,7 @@ bool isHoistable(const Cfg& cfg, const Instruction& inst, const NaturalLoop& loo
         std::size_t block, const UseDefIndex& index, const std::unordered_set<int>& invariantTemps,
         bool indirectWrite, bool writesAddressed) {
     const bool load = inst.op == Op::Dereference;
-    if (load && (indirectWrite || writesAddressed || loadCanBeSkipped(cfg, loop, block))) {
+    if (inst.volatileAccess || (load && (indirectWrite || writesAddressed || loadCanBeSkipped(cfg, loop, block)))) {
         return false;
     }
     if ((!isLicmPureOp(inst.op) && !load) || inst.result == kNoSymbol) {

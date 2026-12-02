@@ -336,6 +336,14 @@ TEST(Instruction, unusedFieldOnVoidReturnIsInvalid) {
     EXPECT_THROW(validateInstruction(i), std::logic_error);
 }
 
+TEST(Instruction, onlyLoadsAndStoresCarryTheVolatileFlag) {
+    validateInstruction(ir::dereference(0, 1, true));
+    validateInstruction(ir::lvalueAssign(0, 1, true));
+    Instruction i = ir::assign(0, 1);
+    i.volatileAccess = true;
+    EXPECT_THROW(validateInstruction(i), std::logic_error);
+}
+
 TEST(Instruction, implicitBlockShapeAcceptsFallthroughToLabel) {
     validateProcedureBody({
             ir::zeroCompare(0),

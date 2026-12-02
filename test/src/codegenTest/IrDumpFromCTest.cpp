@@ -629,6 +629,26 @@ TEST(IrDumpFromC, strengthReduceStepsIndexedPointerWithCommaIncrement) {
     EXPECT_THAT(procedureDump(compileToIr(src, 1), "f"), HasSubstr("$sr0 := &L$loc1_a[L$loc1_i] stride=4 (ptr)"));
 }
 
+TEST(IrDumpFromC, volatileLoadsAndStoresAreFlagged) {
+    const char* src = "struct S { int a; }; volatile struct S vs; volatile int *vp; volatile int va[2];\n"
+                      "struct B { int f : 3; }; volatile struct B vb; int *p;\n"
+                      "int f(void) { return *vp + vs.a + va[1] + vb.f; }\n"
+                      "void g(int x) { *vp = x; vs.a = x; va[1] = x; vb.f = x; }\n"
+                      "int h(void) { *p = 1; return *p; }\n";
+    const auto ir = compileToIr(src, 0);
+    for (const char* name : { "f", "g" }) {
+        const std::string dump = procedureDump(ir, name);
+        EXPECT_GT(countSubstr(dump, " (volatile)\n"), 0) << name;
+        EXPECT_EQ(countSubstr(dump, " := *") + countSubstr(dump, "\t*"), countSubstr(dump, " (volatile)\n")) << name;
+    }
+    EXPECT_EQ(countSubstr(procedureDump(ir, "h"), "(volatile)"), 0);
+}
+
+TEST(IrDumpFromC, volatileLoadThroughAPointerToANonVolatileObjectIsNotForwarded) {
+    const char* src = "int f(void) { int x = 1; volatile int *p = &x; *p = 2; return *p; }\n";
+    EXPECT_THAT(procedureDump(compileToIr(src, 1), "f"), HasSubstr(" := *L$loc1_p (volatile)\n"));
+}
+
 TEST(IrDumpFromC, discardedVolatileLvaluesAreReadOnce) {
     for (int opt : { 0, 1 }) {
         const auto ir = compileToIr(
@@ -658,10 +678,10 @@ TEST(IrDumpFromC, postfixIncrementReadsItsVolatileOperandOnce) {
 TEST(IrDumpFromC, postfixThroughAVolatilePointerIncrementsItsLoadedValue) {
     EXPECT_THAT(procedureDump(compileToIr("volatile int *vp; int f(void) { return (*vp)++; }\n", 0), "f"), StrEq(
             "PROC f\n"
-            "\t$t0 := *vp\n"
+            "\t$t0 := *vp (volatile)\n"
             "\t$t1 := $t0\n"
             "\tINC $t0\n"
-            "\t*vp := $t0\n"
+            "\t*vp := $t0 (volatile)\n"
             "\tRETURN $t1\n"));
 }
 

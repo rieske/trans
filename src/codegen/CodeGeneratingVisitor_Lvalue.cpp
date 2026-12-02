@@ -17,11 +17,11 @@ void CodeGeneratingVisitor::emitStore(ast::Expression& target, int value) {
         emitBitFieldInsert(id(*lvalue), value, *bits, unit);
         // Assignment yields the stored field after promotion, not the untruncated RHS.
         const int container = addScratchValue(unit);
-        emit(ir::dereference(id(*lvalue), container));
+        emit(ir::dereference(id(*lvalue), container, unit.isVolatile()));
         emitBitFieldExtract(container, value, *bits);
         return;
     }
-    emit(ir::lvalueAssign(value, id(*lvalue)));
+    emit(ir::lvalueAssign(value, id(*lvalue), target.expressionType().isVolatile()));
 }
 
 } // namespace codegen

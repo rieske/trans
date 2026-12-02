@@ -33,7 +33,7 @@ void CodeGeneratingVisitor::emitBitFieldInsert(int addr, int value,
     const int shamt = addScratchValue(word);
     const int tmp = addScratchValue(word);
     const int mask = addScratchValue(word);
-    emit(ir::dereference(addr, cur));
+    emit(ir::dereference(addr, cur, unit.isVolatile()));
     const unsigned long long fieldMask = type::bitFieldMask(bits.width);
     emit(ir::assignConstant(id(util::hexImmediate(fieldMask)), mask));
     emit(ir::andOp(value, mask, tmp));
@@ -43,7 +43,7 @@ void CodeGeneratingVisitor::emitBitFieldInsert(int addr, int value,
     emit(ir::assignConstant(id(util::hexImmediate(clear)), mask));
     emit(ir::andOp(cur, mask, cur));
     emit(ir::orOp(cur, tmp, cur));
-    emit(ir::lvalueAssign(cur, addr));
+    emit(ir::lvalueAssign(cur, addr, unit.isVolatile()));
 }
 
 } // namespace codegen

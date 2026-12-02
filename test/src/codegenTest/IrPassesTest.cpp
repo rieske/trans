@@ -673,6 +673,26 @@ TEST(IrPasses, eliminateDeadTemps_dropsUnusedAssignConstants) {
     EXPECT_EQ(ir.procedures.front().frame.locals.size(), 1u);
 }
 
+TEST(IrPasses, eliminateDeadTemps_keepsAVolatileLoadWhoseResultIsUnused) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    ProcedureFrame frame = exprTemps(ir.strings, { "t1", "t2" });
+    frame.locals.push_back(integral(ir.strings, "p", 8));
+    ir.procedures.push_back(makeProc(ir.strings, "f", {
+            ir::dereference(n("p"), n("t1"), true),
+            ir::dereference(n("p"), n("t2")),
+            ir::voidReturn(),
+    }, std::move(frame)));
+
+    eliminateDeadTemps(ir.procedures.front());
+
+    EXPECT_THAT(toString(ir), StrEq(
+            "PROC f\n"
+            "\tt1 := *p (volatile)\n"
+            "\tRETURN\n"
+            "ENDPROC f\n"));
+}
+
 TEST(IrPasses, eliminateDeadTemps_dropsDeadAssignAndUnary) {
     IntermediateRepresentation ir;
     IrN n { ir.strings };
