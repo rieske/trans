@@ -282,6 +282,12 @@ void StackMachine::assign(int operandName, int resultName, bool unsignedSource) 
     if (tryNumericAssignConvert(operand, result, unsignedSource)) {
         return;
     }
+    if (const auto element = scalarElementBytes(result)) {
+        for (int offset = 0; offset < result.getSizeInBytes(); offset += *element) {
+            moveScalarElement(memoryOperand(operand, offset), memoryOperand(result, offset), *element, {});
+        }
+        return;
+    }
 
     if (type::object_abi::valueWords(operand.getSizeInBytes()) > 1
             || type::object_abi::valueWords(result.getSizeInBytes()) > 1) {
@@ -336,6 +342,13 @@ void StackMachine::lvalueAssign(int operandName, int resultName) {
 
     spillAliasedRegisters(resultName);
 
+    if (const auto element = scalarElementBytes(operand)) {
+        Register& ptr = materialize(result);
+        for (int offset = 0; offset < operand.getSizeInBytes(); offset += *element) {
+            moveScalarElement(memoryOperand(operand, offset), MemoryOperand::at(ptr, offset), *element, { &ptr });
+        }
+        return;
+    }
     const int storeSize = operand.getSizeInBytes();
     if (!nativeMoveSize(storeSize)) {
         Register& ptr = materialize(result);

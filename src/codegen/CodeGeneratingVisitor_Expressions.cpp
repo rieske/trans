@@ -122,7 +122,7 @@ void CodeGeneratingVisitor::visit(ast::IdentifierExpression& identifier) {
     if (const auto* object = store_.object(&identifier)) {
         emitAssignUnlessSame(id(*object), id(*identifier.getResultSymbol(store_)), true);
     } else if (&identifier == discarded_ && identifier.expressionType().isVolatile()) {
-        // A discarded volatile aggregate, complex or long double is still read once, as gcc does.
+        // A discarded volatile aggregate is still read once, as gcc does.
         emit(ir::assign(id(*identifier.getResultSymbol(store_)), addScratchValue(identifier.expressionType()), true));
     }
 }

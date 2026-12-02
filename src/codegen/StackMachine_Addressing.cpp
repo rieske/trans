@@ -150,6 +150,13 @@ void StackMachine::dereference(int operandName, int resultName) {
     auto& result = resolve(resultName);
     spillAliasedRegisters(operandName);
     Register& pointerRegister = materialize(operand);
+    if (const auto element = scalarElementBytes(result)) {
+        for (int offset = 0; offset < result.getSizeInBytes(); offset += *element) {
+            moveScalarElement(MemoryOperand::at(pointerRegister, offset), memoryOperand(result, offset), *element,
+                    { &pointerRegister });
+        }
+        return;
+    }
     if (!nativeMoveSize(result.getSizeInBytes())) {
         copyFromPointer(pointerRegister, result);
     } else {
