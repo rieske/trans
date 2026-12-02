@@ -113,7 +113,8 @@ void print(std::ostream& stream, const Instruction& instruction, const IrStringT
         }
         return;
     case Op::Assign:
-        stream << "\t" << name(strings, instruction.result) << " := " << name(strings, instruction.arg0) << "\n";
+        stream << "\t" << name(strings, instruction.result) << " := " << name(strings, instruction.arg0)
+               << (instruction.volatileAccess ? " (volatile)" : "") << "\n";
         return;
     case Op::Widen:
         stream << "\t" << name(strings, instruction.result) << " := widen "

@@ -16,6 +16,9 @@ enum class ValueSlot {
     Holder,
     // Implicit convert destination (float/int width, or bool 0/1).
     Conversion,
+    // The register-sized volatile scalar object an expression designates; Result is a load of it
+    // unless the expression is used as an object.
+    Object,
 };
 
 enum class LabelSlot {

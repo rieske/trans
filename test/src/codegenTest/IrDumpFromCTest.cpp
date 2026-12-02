@@ -605,11 +605,16 @@ TEST(IrDumpFromC, volatileTargetResultsAreUnqualifiedAtO1) {
     const char* src = "volatile int v; void f(int e) { v = e; v += e; ++v; v++; }\n";
     EXPECT_THAT(procedureDump(compileToIr(src, 1), "f"), StrEq(
             "PROC f\n"
-            "\tv := L$loc1_e\n"
-            "\t__t0 := v + L$loc1_e\n"
-            "\tv := __t0\n"
-            "\tINC v\n"
-            "\tINC v\n"
+            "\tv := L$loc1_e (volatile)\n"
+            "\t$t0 := v (volatile)\n"
+            "\t__t0 := $t0 + L$loc1_e\n"
+            "\tv := __t0 (volatile)\n"
+            "\t$t1 := v (volatile)\n"
+            "\tINC $t1\n"
+            "\tv := $t1 (volatile)\n"
+            "\t$t2 := v (volatile)\n"
+            "\tINC $t2\n"
+            "\tv := $t2 (volatile)\n"
             "\tRETURN\n"));
 }
 
@@ -649,6 +654,42 @@ TEST(IrDumpFromC, volatileLoadThroughAPointerToANonVolatileObjectIsNotForwarded)
     EXPECT_THAT(procedureDump(compileToIr(src, 1), "f"), HasSubstr(" := *L$loc1_p (volatile)\n"));
 }
 
+TEST(IrDumpFromC, readsOfNamedVolatileObjectsAreKeptAtO1) {
+    const char* src = "volatile int gv; volatile char gc; int y;\n"
+                      "void a(void) { int x = gv; (void)x; }\n"
+                      "void b(void) { (void)(gc + 1); }\n"
+                      "void c(void) { y = gv * 0; }\n"
+                      "int d(volatile int n) { return (n & 7) & 3; }\n";
+    const auto ir = compileToIr(src, 1);
+    EXPECT_EQ(countSubstr(procedureDump(ir, "a"), " := gv (volatile)\n"), 1);
+    EXPECT_EQ(countSubstr(procedureDump(ir, "b"), " := gc (volatile)\n"), 1);
+    EXPECT_EQ(countSubstr(procedureDump(ir, "c"), " := gv (volatile)\n"), 1);
+    EXPECT_EQ(countSubstr(procedureDump(ir, "d"), " (volatile)\n"), 1);
+}
+
+TEST(IrDumpFromC, inliningReadsAVolatileArgumentOnce) {
+    const char* src = "volatile int gv; static int twice(int a) { return a + a; } static int ign(int a) { return 0; }\n"
+                      "int f(void) { return twice(gv); } int g(void) { return ign(gv); }\n"
+                      "int h(void) { volatile int lv = 1; return twice(lv); }\n";
+    const auto ir = compileToIr(src, 1);
+    EXPECT_EQ(countSubstr(procedureDump(ir, "f"), "gv"), 1);
+    EXPECT_EQ(countSubstr(procedureDump(ir, "g"), "gv"), 1);
+    EXPECT_EQ(countSubstr(procedureDump(ir, "h"), "_lv"), 2);
+}
+
+TEST(IrDumpFromC, namedVolatileReadsAndWritesAreFlagged) {
+    const auto ir = compileToIr("volatile int gv; int x; void f(void) { gv = gv + 1; } void g(void) { x = x + 1; }\n", 0);
+    const std::string dump = procedureDump(ir, "f");
+    EXPECT_THAT(dump, HasSubstr(" := gv (volatile)\n"));
+    EXPECT_THAT(dump, ContainsRegex("\tgv := \\$t[0-9]+ \\(volatile\\)\n"));
+    EXPECT_EQ(countSubstr(procedureDump(ir, "g"), "(volatile)"), 0);
+}
+
+TEST(IrDumpFromC, aVolatileLoopCounterIsNotStrengthReduced) {
+    const char* src = "long f(long n, long k) { long s = 0; for (volatile long i = 0; i < n; i++) s += i * k; return s; }\n";
+    EXPECT_THAT(procedureDump(compileToIr(src, 1), "f"), Not(HasSubstr("$sr")));
+}
+
 TEST(IrDumpFromC, discardedVolatileLvaluesAreReadOnce) {
     for (int opt : { 0, 1 }) {
         const auto ir = compileToIr(
@@ -656,14 +697,37 @@ TEST(IrDumpFromC, discardedVolatileLvaluesAreReadOnce) {
                 " void d(void) { 0, v; } void e(void) { k ? v : 0; } void f(void) { ({ v; }); }"
                 " void g(void) { (void)({ 0; v; }); } void h(void) { _Generic(0, int: v); }\n", opt);
         for (const char* name : { "a", "b", "c", "d", "e", "f", "g", "h" }) {
-            EXPECT_EQ(countSubstr(procedureDump(ir, name), " := v\n"), 1) << name << " at -O" << opt;
+            EXPECT_EQ(countSubstr(procedureDump(ir, name), " := v (volatile)\n"), 1) << name << " at -O" << opt;
         }
     }
 }
 
+TEST(IrDumpFromC, discardedVolatileAggregatesAndComplexAreReadOnce) {
+    for (int opt : { 0, 1 }) {
+        const auto ir = compileToIr("volatile struct S { int a; } gs; volatile union U { int a; } gu;\n"
+                "volatile _Complex double gc;\n"
+                "void i(void) { gs; } void j(void) { gu; } void k(void) { gc; } void l(void) { 0, gs; }\n", opt);
+        EXPECT_EQ(countSubstr(procedureDump(ir, "i"), " := gs (volatile)\n"), 1) << "-O" << opt;
+        EXPECT_EQ(countSubstr(procedureDump(ir, "j"), " := gu (volatile)\n"), 1) << "-O" << opt;
+        EXPECT_EQ(countSubstr(procedureDump(ir, "k"), " := gc (volatile)\n"), 1) << "-O" << opt;
+        EXPECT_EQ(countSubstr(procedureDump(ir, "l"), " := gs (volatile)\n"), 1) << "-O" << opt;
+    }
+}
+
+TEST(IrDumpFromC, genericSelectionUsedAsAnObjectIsNotRead) {
+    const auto ir = compileToIr("volatile int v; volatile int *vp;\n"
+            "void a(void) { _Generic(0, int: v) = 5; }\n"
+            "volatile int *b(void) { return &_Generic(0, int: v); }\n"
+            "void c(void) { _Generic(0, int: *vp) = 1; }\n", 0);
+    EXPECT_EQ(countSubstr(procedureDump(ir, "a"), " := v (volatile)"), 0);
+    EXPECT_EQ(countSubstr(procedureDump(ir, "a"), "\tv := "), 1);
+    EXPECT_EQ(countSubstr(procedureDump(ir, "b"), " := v (volatile)"), 0);
+    EXPECT_EQ(countSubstr(procedureDump(ir, "c"), " := *"), 0);
+}
+
 TEST(IrDumpFromC, postfixIncrementReadsItsVolatileOperandOnce) {
     const auto readsOf = [](const std::string& dump, const std::string& name) {
-        return countSubstr(dump, " := " + name + "\n") + countSubstr(dump, "INC " + name);
+        return countSubstr(dump, " := " + name + " (volatile)\n") + countSubstr(dump, "INC " + name);
     };
     for (int opt : { 0, 1 }) {
         const std::string used = procedureDump(compileToIr("volatile int v; int f(void) { return v++; }\n", opt), "f");
@@ -971,7 +1035,7 @@ TEST(IrDumpFromC, volatileCastAddStaysInLoop) {
     EXPECT_THAT(read, Gt(lab));
 }
 
-TEST(IrDumpFromC, volatilePointerBaseStaysIndexed) {
+TEST(IrDumpFromC, volatilePointerBaseIsReadEachIteration) {
     const char* src = "int f(int n, int * volatile p) {\n"
             "  long i;\n"
             "  int s = 0;\n"
@@ -979,11 +1043,11 @@ TEST(IrDumpFromC, volatilePointerBaseStaysIndexed) {
             "  return s;\n"
             "}\n";
     const std::string o1 = procedureDump(compileToIr(src, 1), "f");
-    const auto addr = o1.find("&L$loc1_p[L$loc1_i]");
+    const auto read = o1.find(" := L$loc1_p (volatile)\n");
     const auto lab = o1.find("\n__L");
-    ASSERT_THAT(addr, Ne(std::string::npos));
+    ASSERT_THAT(read, Ne(std::string::npos));
     ASSERT_THAT(lab, Ne(std::string::npos));
-    EXPECT_THAT(addr, Gt(lab));
+    EXPECT_THAT(read, Gt(lab));
     EXPECT_THAT(o1, Not(HasSubstr("$sr0 := $sr0 + 4")));
 }
 

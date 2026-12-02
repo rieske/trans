@@ -119,9 +119,11 @@ void CodeGeneratingVisitor::visit(ast::IdentifierExpression& identifier) {
     if (identifier.holdsFunctionDesignator()) {
         codegen::internalError("designator form without FunctionDesignatorPlan on the store");
     }
-    // A discarded volatile object is still read once, as gcc and clang do.
-    if (&identifier == discarded_ && identifier.expressionType().isVolatile() && identifier.hasResultSymbol(store_)) {
-        emit(ir::assign(id(*identifier.getResultSymbol(store_)), addScratchValue(identifier.expressionType())));
+    if (const auto* object = store_.object(&identifier)) {
+        emitAssignUnlessSame(id(*object), id(*identifier.getResultSymbol(store_)), true);
+    } else if (&identifier == discarded_ && identifier.expressionType().isVolatile()) {
+        // A discarded volatile aggregate, complex or long double is still read once, as gcc does.
+        emit(ir::assign(id(*identifier.getResultSymbol(store_)), addScratchValue(identifier.expressionType()), true));
     }
 }
 
@@ -202,36 +204,22 @@ void CodeGeneratingVisitor::visit(ast::PostfixExpression& expression) {
     expression.visitOperand(*this);
 
     const int operandName = id(*expression.operandSymbol(store_));
-    const type::Type& operandType = expression.getOperandExpression()->expressionType();
-    int updated = operandName;
     if (&expression != discarded_) {
-        const symbols::ValueEntry& result = *expression.getResultSymbol(store_);
-        const int resultName = id(result);
-        emit(ir::assign(operandName, resultName));
-        // Incrementing a volatile object in place would read it again.
-        if (operandType.isVolatile() && !expression.operandLvalueSymbol(store_)) {
-            updated = addScratchValue(result.getType());
-            emit(ir::assign(resultName, updated));
-        }
+        emit(ir::assign(operandName, id(*expression.getResultSymbol(store_))));
     }
-    emitIncDec(updated, operandType, expression.op() == type::IncDec::Inc);
-    emitStore(*expression.getOperandExpression(), updated);
+    emitIncDec(operandName, expression.getOperandExpression()->expressionType(), expression.op() == type::IncDec::Inc);
+    emitStore(*expression.getOperandExpression(), operandName);
 }
 
 void CodeGeneratingVisitor::visit(ast::PrefixExpression& expression) {
     expression.visitOperand(*this);
 
     const int operandName = id(*expression.operandSymbol(store_));
-    const type::Type& operandType = expression.getOperandExpression()->expressionType();
-    const bool used = &expression != discarded_;
-    const int resultName = used ? id(*expression.getResultSymbol(store_)) : operandName;
-    // Incrementing a volatile object in place would read it again.
-    const int updated = used && operandType.isVolatile() && !expression.operandLvalueSymbol(store_)
-            ? resultName : operandName;
-    emitAssignUnlessSame(operandName, updated);
-    emitIncDec(updated, operandType, expression.op() == type::IncDec::Inc);
-    emitStore(*expression.getOperandExpression(), updated);
-    emitAssignUnlessSame(updated, resultName);
+    emitIncDec(operandName, expression.getOperandExpression()->expressionType(), expression.op() == type::IncDec::Inc);
+    emitStore(*expression.getOperandExpression(), operandName);
+    if (&expression != discarded_) {
+        emitAssignUnlessSame(operandName, id(*expression.getResultSymbol(store_)));
+    }
 }
 
 void CodeGeneratingVisitor::visit(ast::UnaryExpression& expression) {

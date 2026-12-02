@@ -99,6 +99,9 @@ void Expression::takeValueFrom(Expression& src, symbols::AnnotationStore& store)
     if (auto* addr = src.getLvalueSymbol(store)) {
         setLvalueSymbol(store, *addr);
     }
+    if (auto* object = store.object(&src)) {
+        store.setObject(this, *object);
+    }
     if (const auto* plan = store.addressPlan(&src)) {
         store.setAddressPlan(this, *plan);
     }
