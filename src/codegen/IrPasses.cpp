@@ -1234,7 +1234,7 @@ void eliminateDeadTemps(Procedure& procedure) {
             const bool volatileUse = operandIsVolatile(values, inst.arg0)
                     || operandIsVolatile(values, inst.arg1)
                     || operandIsVolatile(values, inst.result);
-            if (isDeadAssignable(inst.op) && !volatileUse
+            if (isDeadAssignable(inst.op) && !volatileUse && !inst.volatileAccess
                     && isDeadValueDef(values, inst.op, inst.result, liveAfter, live.addressTaken)) {
                 continue;
             }
@@ -1567,7 +1567,7 @@ void forwardLocalLoads(Procedure& procedure) {
                     pointsTo.erase(ptr->second);
                 }
             }
-        } else if (inst.op == Op::Dereference) {
+        } else if (inst.op == Op::Dereference && !inst.volatileAccess) {
             const auto ptr = pointsTo.find(inst.arg0);
             if (ptr != pointsTo.end()) {
                 const int known = valueOf.get(ptr->second);

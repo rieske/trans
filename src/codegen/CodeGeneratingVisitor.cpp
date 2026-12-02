@@ -190,7 +190,7 @@ void CodeGeneratingVisitor::emitStructFieldInits(int object,
         if (field.isBitField()) {
             emitBitFieldInsert(id(field.addressName), id(field.sourceName), *field.bitField, field.type);
         } else {
-            emit(ir::lvalueAssign(id(field.sourceName), id(field.addressName)));
+            emit(ir::lvalueAssign(id(field.sourceName), id(field.addressName), field.type.isVolatile()));
         }
     }
 }

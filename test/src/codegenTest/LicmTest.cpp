@@ -206,6 +206,18 @@ TEST(Licm, hoistsInvariantDereference) {
     EXPECT_FALSE(instInBlock(cfg[loops[0].header], Op::Dereference, n("t")));
 }
 
+TEST(Licm, doesNotHoistAVolatileDereference) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    Procedure p = makeProc(ir.strings, {
+            ir::label(n("L")),
+            ir::dereference(n("p"), n("t"), true),
+            ir::inc(n("i")),
+            ir::jump(n("L")),
+    }, withArgs(exprTemps(ir.strings, { "t" }), ir.strings, { "p", "i" }));
+    EXPECT_THAT(hoistLoopInvariants(p, ir.strings).hoisted, Eq(0));
+}
+
 TEST(Licm, doesNotHoistDereferenceWhenLoopStores) {
     IntermediateRepresentation ir;
     IrN n { ir.strings };

@@ -80,6 +80,7 @@ enum Live : unsigned {
     FPointerSubtract = 1u << 7,
     FMemoryReturnDest = 1u << 8,
     FMemoryReturn = 1u << 9,
+    FVolatileAccess = 1u << 10,
 };
 
 enum class MemoryEffect { None, Reads, Writes };
@@ -112,10 +113,11 @@ OpContract opContract(Op op) {
     case Op::Assign:
         return { InstructionClass::Ordinary, FArg0 | FResult | FImm, MemoryEffect::None };
     case Op::LvalueAssign:
+        return { InstructionClass::Ordinary, FArg0 | FResult | FVolatileAccess, MemoryEffect::Writes };
     case Op::VaArg:
         return { InstructionClass::Ordinary, FArg0 | FResult, MemoryEffect::Writes };
     case Op::Dereference:
-        return { InstructionClass::Ordinary, FArg0 | FResult, MemoryEffect::Reads };
+        return { InstructionClass::Ordinary, FArg0 | FResult | FVolatileAccess, MemoryEffect::Reads };
     case Op::AddressOf:
     case Op::AssignLabelAddress:
     case Op::FunctionAddress:
@@ -202,6 +204,7 @@ void validateInstruction(const Instruction& instruction) {
     rejectIfUnused(live, FPointerSubtract, instruction.pointerSubtract, defaults.pointerSubtract);
     rejectIfUnused(live, FMemoryReturnDest, instruction.memoryReturnDest, defaults.memoryReturnDest);
     rejectIfUnused(live, FMemoryReturn, instruction.memoryReturn, defaults.memoryReturn);
+    rejectIfUnused(live, FVolatileAccess, instruction.volatileAccess, defaults.volatileAccess);
 }
 
 } // namespace codegen

@@ -46,9 +46,9 @@ enum class Op {
     Widen,               // arg0 result imm(signHighWord)
     AssignConstant,      // arg0 result arg1(high, optional)
     AssignLabelAddress,  // arg0(label) result
-    LvalueAssign,        // arg0 result
+    LvalueAssign,        // arg0 result volatileAccess
     AddressOf,           // arg0 result
-    Dereference,         // arg0 result
+    Dereference,         // arg0 result volatileAccess
     IndexAddress,        // arg0 arg1 result imm(stride) baseMode
     FieldAddress,        // arg0 result imm(offset) baseMode
     CopyPart,            // arg0 result imm(byteOffset)
@@ -94,6 +94,7 @@ struct Instruction {
     bool pointerSubtract { false };
     int memoryReturnDest { kNoSymbol };
     bool memoryReturn { false };
+    bool volatileAccess { false };
 };
 
 struct Procedure {

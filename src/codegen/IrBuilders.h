@@ -115,14 +115,18 @@ inline Instruction assignLabelAddress(int labelName, int result) {
     i.result = result;
     return i;
 }
-inline Instruction lvalueAssign(int operand, int result) {
-    return detail::unary(Op::LvalueAssign, operand, result);
+inline Instruction lvalueAssign(int operand, int result, bool volatileAccess = false) {
+    Instruction i = detail::unary(Op::LvalueAssign, operand, result);
+    i.volatileAccess = volatileAccess;
+    return i;
 }
 inline Instruction addressOf(int operand, int result) {
     return detail::unary(Op::AddressOf, operand, result);
 }
-inline Instruction dereference(int operand, int result) {
-    return detail::unary(Op::Dereference, operand, result);
+inline Instruction dereference(int operand, int result, bool volatileAccess = false) {
+    Instruction i = detail::unary(Op::Dereference, operand, result);
+    i.volatileAccess = volatileAccess;
+    return i;
 }
 inline Instruction indexAddress(int base, int index, int elementSizeBytes, int result,
         symbols::AddressBaseMode baseMode = symbols::AddressBaseMode::LeaObject) {

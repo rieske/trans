@@ -41,7 +41,7 @@ void CodeGeneratingVisitor::visit(ast::ArrayAccess& arrayAccess) {
             index->baseMode));
     if (!arrayAccess.holdsAggregateAddress()) {
         const int addr = id(*arrayAccess.getLvalueSymbol(store_));
-        emit(ir::dereference(addr, id(*arrayAccess.getResultSymbol(store_))));
+        emit(ir::dereference(addr, id(*arrayAccess.getResultSymbol(store_)), arrayAccess.expressionType().isVolatile()));
     }
 }
 
@@ -78,10 +78,10 @@ void CodeGeneratingVisitor::visit(ast::MemberAccess& memberAccess) {
         const int resultName = id(*memberAccess.getResultSymbol(store_));
         if (field->isBitField()) {
             const int container = addScratchValue(memberAccess.expressionType());
-            emit(ir::dereference(addrTemp, container));
+            emit(ir::dereference(addrTemp, container, memberAccess.expressionType().isVolatile()));
             emitBitFieldExtract(container, resultName, *field->bitField);
         } else {
-            emit(ir::dereference(addrTemp, resultName));
+            emit(ir::dereference(addrTemp, resultName, memberAccess.expressionType().isVolatile()));
         }
     }
 }
@@ -270,7 +270,7 @@ void CodeGeneratingVisitor::visit(ast::UnaryExpression& expression) {
                 || (lvalue && id(*result) == id(*lvalue))) {
             emitAssignUnlessSame(pointer, id(*result));
         } else {
-            emit(ir::dereference(pointer, id(*result)));
+            emit(ir::dereference(pointer, id(*result), expression.expressionType().isVolatile()));
         }
         break;
     }
