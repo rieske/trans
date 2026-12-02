@@ -659,12 +659,16 @@ TEST(IrDumpFromC, readsOfNamedVolatileObjectsAreKeptAtO1) {
                       "void a(void) { int x = gv; (void)x; }\n"
                       "void b(void) { (void)(gc + 1); }\n"
                       "void c(void) { y = gv * 0; }\n"
-                      "int d(volatile int n) { return (n & 7) & 3; }\n";
+                      "int d(volatile int n) { return (n & 7) & 3; }\n"
+                      "volatile _Complex double gcd; volatile long double gld;\n"
+                      "void e(void) { (void)(gcd + 1); } void g(void) { (void)(gld + 1); }\n";
     const auto ir = compileToIr(src, 1);
     EXPECT_EQ(countSubstr(procedureDump(ir, "a"), " := gv (volatile)\n"), 1);
     EXPECT_EQ(countSubstr(procedureDump(ir, "b"), " := gc (volatile)\n"), 1);
     EXPECT_EQ(countSubstr(procedureDump(ir, "c"), " := gv (volatile)\n"), 1);
     EXPECT_EQ(countSubstr(procedureDump(ir, "d"), " (volatile)\n"), 1);
+    EXPECT_EQ(countSubstr(procedureDump(ir, "e"), " := gcd (volatile)\n"), 1);
+    EXPECT_EQ(countSubstr(procedureDump(ir, "g"), " := gld (volatile)\n"), 1);
 }
 
 TEST(IrDumpFromC, inliningReadsAVolatileArgumentOnce) {

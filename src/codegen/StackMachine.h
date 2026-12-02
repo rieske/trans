@@ -172,6 +172,9 @@ private:
     bool tryComplexCompare(Value& left, Value& right);
     bool tryComplexZeroCompare(Value& symbol);
     bool tryComplexAssignConvert(Value& operand, Value& result);
+    static std::optional<int> scalarElementBytes(const Value& value);
+    void moveScalarElement(const MemoryOperand& from, const MemoryOperand& to, int bytes,
+            const std::vector<Register*>& exclude);
     void emitComplexBinary(Value& left, Value& right, Value& result, X87Op op);
     void emitComplexUnaryMinus(Value& operand, Value& result);
     void emitComplexCompare(Value& left, Value& right);

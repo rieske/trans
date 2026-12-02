@@ -1,5 +1,9 @@
 #include "TestFixtures.h"
 
+#include <algorithm>
+#include <regex>
+#include <sstream>
+
 namespace {
 
 void expectKeeps(const char* source, const char* output, const char* intel, const char* att) {
@@ -43,22 +47,117 @@ std::string mainAssembly(const std::string& text) {
     return text.substr(at);
 }
 
+std::vector<std::string> mainLinesMatching(const char* source, const char* output, const std::regex& pattern) {
+    SourceProgram program { source, { "-save-temps" } };
+    program.compile();
+    program.runAndExpect(output);
+    std::istringstream lines { mainAssembly(program.readAssembly()) };
+    std::vector<std::string> matching;
+    for (std::string line; std::getline(lines, line);) {
+        if (std::regex_search(line, pattern)) {
+            matching.push_back(line);
+        }
+    }
+    return matching;
+}
+
+void expectMainAccesses(const char* source, const char* output, const std::string& symbol, std::size_t accesses) {
+    EXPECT_EQ(mainLinesMatching(source, output, std::regex { symbol }).size(), accesses);
+}
+
+const std::regex throughPointer { R"(\(%r(?!bp\b|sp\b|ip\b)[a-z0-9]+\)|\[r(?!bp\b|sp\b|el\b)[a-z0-9]+)" };
+const std::regex narrowRegister { R"(%e[a-z]{2}\b|%r[0-9]+d\b|\be[a-z]{2}\b|\br[0-9]+d\b)" };
+const std::regex x87Access { R"(\bfld|\bfstp)" };
+
+std::size_t countMatching(const std::vector<std::string>& lines, const std::regex& pattern) {
+    return static_cast<std::size_t>(std::count_if(lines.begin(), lines.end(),
+            [&](const std::string& line) { return std::regex_search(line, pattern); }));
+}
+
 TEST(Compiler, volatileLongDoubleIsReadOnce) {
-    SourceProgram program { R"prg(int printf(const char *, ...);
+    expectMainAccesses(R"prg(int printf(const char *, ...);
         volatile long double gld = 2.5L;
         int main(void) {
             printf("%d", (int)gld);
             return 0;
         }
-    )prg", { "-save-temps" } };
-    program.compile();
-    program.runAndExpect("2");
-    const std::string main = mainAssembly(program.readAssembly());
-    std::size_t reads = 0;
-    for (auto at = main.find("gld"); at != std::string::npos; at = main.find("gld", at + 1)) {
-        ++reads;
-    }
-    EXPECT_EQ(reads, 1u);
+    )prg", "2", "gld", 1);
+}
+
+TEST(Compiler, volatileLongDoubleIsReadAndWrittenOnce) {
+    expectMainAccesses(R"prg(int printf(const char *, ...);
+        volatile long double gld = 2.5L;
+        int main(void) {
+            long double x = gld;
+            gld = x;
+            printf("%d", (int)x);
+            return 0;
+        }
+    )prg", "2", "gld", 2);
+}
+
+TEST(Compiler, volatileComplexLongDoubleIsAccessedPerElement) {
+    expectMainAccesses(R"prg(int printf(const char *, ...);
+        volatile _Complex long double gcl = 2.5L;
+        int main(void) {
+            _Complex long double x = gcl;
+            gcl = x;
+            printf("%d", (int)x);
+            return 0;
+        }
+    )prg", "2", "gcl", 4);
+}
+
+TEST(Compiler, volatileComplexFloatIsAccessedPerElement) {
+    const auto accesses = mainLinesMatching(R"prg(int printf(const char *, ...);
+        volatile _Complex float gcf = 2.5f;
+        int main(void) {
+            _Complex float x = gcf;
+            gcf = x;
+            printf("%d", (int)x);
+            return 0;
+        }
+    )prg", "2", std::regex { "gcf" });
+    EXPECT_EQ(accesses.size(), 4u);
+    EXPECT_EQ(countMatching(accesses, narrowRegister), 4u);
+}
+
+TEST(Compiler, volatileInt128IsAccessedPerWord) {
+    expectMainAccesses(R"prg(int printf(const char *, ...);
+        volatile __int128 gwide = 2;
+        int main(void) {
+            __int128 x = gwide;
+            gwide = x;
+            printf("%d", (int)x);
+            return 0;
+        }
+    )prg", "2", "gwide", 4);
+}
+
+TEST(Compiler, volatileLongDoubleThroughAPointerIsAccessedOnceEachWay) {
+    EXPECT_EQ(countMatching(mainLinesMatching(R"prg(int printf(const char *, ...);
+        volatile long double gld = 2.5L;
+        volatile long double *gp = &gld;
+        int main(void) {
+            long double x = *gp;
+            *gp = x;
+            printf("%d", (int)x);
+            return 0;
+        }
+    )prg", "2", throughPointer), x87Access), 2u);
+}
+
+TEST(Compiler, volatileComplexFloatThroughAPointerIsAccessedPerElement) {
+    EXPECT_EQ(countMatching(mainLinesMatching(R"prg(int printf(const char *, ...);
+        volatile _Complex float gcf = 2.5f;
+        volatile _Complex float *gp = &gcf;
+        int main(void) {
+            _Complex float x = *gp;
+            *gp = x;
+            printf("%d", (int)x);
+            return 0;
+        }
+    )prg", "2", throughPointer), narrowRegister), 4u);
 }
 
 void expectInlinedVolatileSubtract(const char* source) {

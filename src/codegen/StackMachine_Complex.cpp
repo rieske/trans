@@ -139,6 +139,27 @@ void StackMachine::emitComplexX87Store(Value& symbol) {
     storeX87At(symbol, 16, 16);
 }
 
+std::optional<int> StackMachine::scalarElementBytes(const Value& value) {
+    if (value.getType() == Type::COMPLEX) {
+        return complexPartBytes(value);
+    }
+    if (isX87Float(value)) {
+        return value.getSizeInBytes();
+    }
+    return std::nullopt;
+}
+
+void StackMachine::moveScalarElement(const MemoryOperand& from, const MemoryOperand& to, int bytes,
+        const std::vector<Register*>& exclude) {
+    if (bytes == 16) {
+        assembly << instructionSet->loadX87(from) << instructionSet->storeX87(to);
+        return;
+    }
+    Register& tmp = get64BitRegisterExcluding(exclude);
+    emit(bytes == 4 ? instructionSet->movDword(from, tmp) : instructionSet->mov(from, tmp));
+    storeObject(tmp, to, bytes);
+}
+
 bool StackMachine::tryComplexAssignConvert(Value& operand, Value& result) {
     const bool srcC = operand.getType() == Type::COMPLEX;
     const bool dstC = result.getType() == Type::COMPLEX;
