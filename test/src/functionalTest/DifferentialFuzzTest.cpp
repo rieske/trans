@@ -41,7 +41,7 @@ volatile unsigned long vg1 = 5;
 volatile signed char vg2 = 7;
 volatile unsigned short vg3 = 11;
 volatile unsigned vga[4] = { 1, 2, 3, 4 };
-volatile struct { unsigned long a; unsigned short b; } vgr = { 13, 17 };
+volatile struct { unsigned long a; unsigned short b; unsigned c : 5; } vgr = { 13, 17, 19 };
 volatile unsigned *vq = vga + 2;
 unsigned long gn = 19;
 struct Watched { volatile void *address; unsigned long size; const char *name; };
@@ -73,8 +73,8 @@ int main(void) {
             out += "  printf(\"%lu \", (unsigned long)v" + std::to_string(i) + ");\n";
         }
         out += "  printf(\"%lu %u %u \", w0, (unsigned)w1, (unsigned)w2);\n";
-        out += "  printf(\"%u %lu %d %u %u %u %u %u %lu %u %lu \", vg0, vg1, vg2, vg3, vga[0], vga[1], vga[2],"
-               " vga[3], vgr.a, vgr.b, *pn);\n";
+        out += "  printf(\"%u %lu %d %u %u %u %u %u %lu %u %d %lu \", vg0, vg1, vg2, vg3, vga[0], vga[1], vga[2],"
+               " vga[3], vgr.a, vgr.b, vgr.c, *pn);\n";
         out += "  printf(\"%u %lu %u %u %u %u %lu %lu %lu %lu %u %lu %lu\\n\", ua, ub, la[0], la[1], la[2], la[3],"
                " lb[0], lb[1], lb[2], lb[3], gu, gul, h);\n  return 0;\n}\n";
         return out;
@@ -136,7 +136,7 @@ int main(void) {
         if (depth < expressionDepthLimit && between(0, 7) == 0) {
             return "vga[(" + expression(depth + 1) + ") & 3]";
         }
-        return choose({ "vg0", "vg1", "vg2", "vg3", "vgr.a", "vgr.b", "*vq", "*pn" });
+        return choose({ "vg0", "vg1", "vg2", "vg3", "vgr.a", "vgr.b", "vgr.c", "*vq", "*pn" });
     }
 
     std::string lvalue() {

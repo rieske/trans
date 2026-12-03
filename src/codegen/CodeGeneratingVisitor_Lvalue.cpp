@@ -17,12 +17,9 @@ void CodeGeneratingVisitor::emitStore(ast::Expression& target, int value) {
         return;
     }
     if (const auto* bits = symbols::bitFieldOf(store_.addressPlan(&target))) {
-        const type::Type unit = target.expressionType();
-        emitBitFieldInsert(id(*lvalue), value, *bits, unit);
+        emitBitFieldInsert(id(*lvalue), value, *bits, target.expressionType());
         // Assignment yields the stored field after promotion, not the untruncated RHS.
-        const int container = addScratchValue(unit);
-        emit(ir::dereference(id(*lvalue), container, unit.isVolatile()));
-        emitBitFieldExtract(container, value, *bits);
+        emitBitFieldExtract(value, value, { bits->width, 0, bits->isSigned });
         return;
     }
     emit(ir::lvalueAssign(value, id(*lvalue), target.expressionType().isVolatile()));
