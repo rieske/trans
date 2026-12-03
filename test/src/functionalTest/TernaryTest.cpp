@@ -253,4 +253,38 @@ TEST(Compiler, conditionalConvertsArmsToTheResultType) {
     program.runAndExpect("1.84467e+19 1.84467e+19 1.84467e+19 1.84467e+19 1.70141e+38 -1.18059e+21 1.84467e+19 0");
 }
 
+TEST(Compiler, constantConditionalHasTheArmsCommonType) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        enum { K = (int)(((1u ? 3856911228u : 0UL) + 2375356088u) % 13u) };
+        char g[((0 ? 0UL : 4000000000u) + 4000000000u) % 13u + 1u];
+        int main(void) {
+            char a[((1 ? 4000000000u : sizeof(char)) * 3u) % 13u + 1u];
+            printf("%d %lu %lu %lu", K, (unsigned long)sizeof g, (unsigned long)sizeof a,
+                (unsigned long)(((1u ? 3856911228u : 0UL) + 2375356088u) % 13u));
+            return 0;
+        }
+    )prg"};
+    program.compile();
+    program.runAndExpect("2 6 2 2");
+}
+
+TEST(Compiler, constantConditionalTakesTheTypeOfAnArmThatDoesNotFold) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        int v;
+        char a[(1 ? -1 : sizeof v) > 0 ? 2 : 1];
+        enum { K = (1 ? -1 : sizeof v) > 0 };
+        enum { G = (1 ? -1 : _Generic(0, int: 0u)) > 0 };
+        enum { X = (1 ? -1 : 1UL / 0) > 0 };
+        char b[(1 ? -1 : 1UL % 0) > 0 ? 2 : 1];
+        int main(void) {
+            int r = 0;
+            switch (1) { case (1 ? -1 : sizeof v) > 0: r = 1; break; default: r = 0; }
+            printf("%lu %d %d %d %d %lu", (unsigned long)sizeof a, K, G, r, X, (unsigned long)sizeof b);
+            return 0;
+        }
+    )prg"};
+    program.compile();
+    program.runAndExpect("2 1 1 1 1 2");
+}
+
 } // namespace
