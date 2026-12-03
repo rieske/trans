@@ -10,6 +10,7 @@
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
 
+#include <csignal>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -277,4 +278,24 @@ SourceProgram::~SourceProgram() {
             std::filesystem::remove(entry.path(), ec);
         }
     }
+}
+
+void expectMatchesGcc(SourceProgram& program) {
+    const std::string counter = program.getSourceFilePath() + ".counter.o";
+    util::runProcessOrThrow({ "gcc", "-c", "-o", counter, getTestResourcePath("programs/volatileAccessCounter.c") });
+    const std::string reference = program.getSourceFilePath() + ".gcc";
+    const auto build = util::runProcess({ "gcc", "-w", "-O0", "-fsanitize=undefined", "-fsanitize-trap=all",
+            "-o", reference, program.getSourceFilePath(), counter });
+    ASSERT_EQ(build.exitCode, 0) << build.stderrOutput;
+    const auto expected = util::runProcess({ reference });
+    if (expected.exitCode == 128 + SIGILL) {
+        GTEST_SKIP() << "undefined behavior in the gcc reference run";
+    }
+    ASSERT_EQ(expected.exitCode, 0) << expected.stderrOutput;
+
+    program.addCompilerArg(counter);
+    program.addCompilerArg("-o");
+    program.addCompilerArg(program.getExecutableFilePath());
+    program.compile();
+    program.runAndExpect(expected.stdoutOutput);
 }
