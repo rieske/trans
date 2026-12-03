@@ -46,6 +46,7 @@ public:
     bool insertEnumerator(const std::string& name, type::IntegerConstant value);
     const symbols::ValueEntry& lookup(const std::string& name) const;
     const symbols::ValueEntry& createTemporarySymbol(const type::Type& type);
+    const symbols::ValueEntry& createUnnamedLocalObject(const type::Type& type);
     symbols::LabelEntry newLabel();
     void startFunction(std::string name, std::vector<std::string> formalArguments);
     void endFunction();

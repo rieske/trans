@@ -125,11 +125,18 @@ void ValueScope::applyFunctionSpecifiers(const SymbolKey& key, bool isInline, bo
     localSymbols.at(key).applyFunctionSpecs(isInline, isNoreturn, isExtern);
 }
 
+// A temporary holds a value, and values are unqualified (C 6.3.2.1p2).
 const symbols::ValueEntry& ValueScope::createTemporarySymbol(const type::Type& type) {
+    return createUnnamedLocalObject(type.withoutTopLevelQualifiers());
+}
+
+const symbols::ValueEntry& ValueScope::createUnnamedLocalObject(const type::Type& type) {
     std::string tempName = generateTempName();
     const int index = allocateAutomatic(type);
     symbols::ValueEntry temp { std::move(tempName), type, translation_unit::Context { "", 0 }, index };
-    temp.markExpressionTemp();
+    if (!type.isVolatile()) {
+        temp.markExpressionTemp();
+    }
     const auto inserted = localSymbols.insert(
             std::make_pair(SymbolKey { 0, temp.getName() }, std::move(temp)));
     return inserted.first->second;

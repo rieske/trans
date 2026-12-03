@@ -524,7 +524,7 @@ bool StackMachine::residesInMemory(const Value& symbol) const {
 }
 
 bool StackMachine::memoryOnly(const Value& symbol) const {
-    return addressOf(symbol).isGlobal() || (symbol.isVolatile() && !symbol.isExpressionTemp());
+    return addressOf(symbol).isGlobal() || symbol.isVolatile();
 }
 
 Address StackMachine::addressOf(const Value& symbol) const {

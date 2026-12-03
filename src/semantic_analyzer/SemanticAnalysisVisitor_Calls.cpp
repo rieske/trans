@@ -236,9 +236,7 @@ void SemanticAnalysisVisitor::visit(ast::IdentifierExpression& identifier) {
         }
         const type::Type& objectType = entry->getType();
         if (objectType.isVolatile() && type::isProductScalar(objectType) && !symbolTable.isAtFileScope()) {
-            identifier.setTypeAndResult(annotations(),
-                    symbolTable.createTemporarySymbol(type::afterLvalueConversion(objectType)));
-            identifier.setType(objectType);
+            setLvalueResult(identifier, objectType, objectType, symbolTable, annotations());
             annotations().setObject(&identifier, *entry);
             return;
         }

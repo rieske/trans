@@ -262,6 +262,10 @@ const symbols::ValueEntry& SymbolTable::createTemporarySymbol(const type::Type& 
     return openFunction().values.createTemporarySymbol(type);
 }
 
+const symbols::ValueEntry& SymbolTable::createUnnamedLocalObject(const type::Type& type) {
+    return openFunction().values.createUnnamedLocalObject(type);
+}
+
 symbols::LabelEntry SymbolTable::newLabel() {
     return symbols::LabelEntry { generateLabelName() };
 }

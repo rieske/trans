@@ -41,9 +41,6 @@ int addFrameTemp(IrStringTable& strings, Procedure& procedure, const type::Type&
     if (expressionTemp) {
         scratch.markExpressionTemp();
     }
-    if (type.isVolatile()) {
-        scratch.markVolatile();
-    }
     const int scratchId = scratch.id();
     procedure.frame.locals.push_back(std::move(scratch));
     return scratchId;

@@ -1116,7 +1116,7 @@ bool isEligibleCopy(const Instruction& inst, const ValueIndex& values,
     }
     const Value* src = findValue(values, inst.arg0);
     const Value* dest = findValue(values, inst.result);
-    return src && dest && (src->isExpressionTemp() || !src->isVolatile()) && dest->isExpressionTemp()
+    return src && dest && !src->isVolatile() && dest->isExpressionTemp()
             && sameShape(*src, *dest);
 }
 
@@ -1765,7 +1765,7 @@ void valueNumber(Procedure& procedure) {
         }
         const Value* dest = findValue(values, inst.result);
         const bool numberable = isNumberableOp(inst.op) && dest && dest->isExpressionTemp()
-                && !dest->isVolatile() && addressTaken.count(inst.result) == 0
+                && addressTaken.count(inst.result) == 0
                 && stableOperand(values, inst.arg0, addressTaken)
                 && stableOperand(values, inst.arg1, addressTaken);
         if (numberable) {
@@ -1974,8 +1974,7 @@ void coalesceCopies(Procedure& procedure, const std::unordered_map<int, Value>& 
         const int temp = copy.arg0;
         const int dest = copy.result;
         const Value* tempValue = findValue(values, temp);
-        if (!tempValue || !tempValue->isExpressionTemp() || tempValue->isVolatile()
-                || addressTaken.count(temp) != 0) {
+        if (!tempValue || !tempValue->isExpressionTemp() || addressTaken.count(temp) != 0) {
             return std::nullopt;
         }
         const auto first = firstSeen.find(temp);
