@@ -263,6 +263,11 @@ inline bool needsIntegerToPointerExtend(const Type& from, const Type& to) {
             && from.getSize() > 0 && to.getSize() > from.getSize();
 }
 
+inline bool needsIntegerToPointerNarrow(const Type& from, const Type& to) {
+    return isIntegral(from) && to.isPointer()
+            && to.getSize() > 0 && from.getSize() > to.getSize();
+}
+
 inline bool needsNumericConvert(const Type& from, const Type& to) {
     // Bool destination is 6.3.1.2 (0/1), not float/int truncation.
     if (isBoolean(to)) {
@@ -308,7 +313,7 @@ inline bool needsBoolConvert(const Type& from, const Type& to) {
 
 inline bool needsConversion(const Type& from, const Type& to) {
     return needsBoolConvert(from, to) || needsNumericConvert(from, to)
-            || needsIntegerToPointerExtend(from, to);
+            || needsIntegerToPointerExtend(from, to) || needsIntegerToPointerNarrow(from, to);
 }
 
 // One _Generic association after its type-name is resolved (or failed).

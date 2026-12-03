@@ -444,9 +444,12 @@ void CodeGeneratingVisitor::visit(ast::ComparisonExpression& expression) {
 
     const auto* leftSym = expression.leftOperandSymbol(store_);
     const auto* rightSym = expression.rightOperandSymbol(store_);
-    const type::Type uac = type::usualArithmeticResult(leftSym->getType(), rightSym->getType());
-    // ucomiss/ucomisd report order in CF/ZF. Signed jg/jl read SF/OF.
-    const bool signedRel = type::valueIsSigned(uac) && !type::isFloating(uac);
+    const type::Type leftType = leftSym->getType();
+    const type::Type rightType = rightSym->getType();
+    const type::Type uac = type::usualArithmeticResult(leftType, rightType);
+    // ucomiss/ucomisd report order in CF/ZF. Signed jg/jl read SF/OF. Pointers compare unsigned.
+    const bool signedRel = !leftType.isPointer() && !rightType.isPointer()
+            && type::isIntegral(uac) && type::valueIsSigned(uac);
     emit(ir::valueCompare(
             convertedResult(*expression.getLeftOperand()),
             convertedResult(*expression.getRightOperand()),

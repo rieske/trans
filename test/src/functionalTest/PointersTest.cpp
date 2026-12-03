@@ -738,4 +738,43 @@ TEST(Compiler, calleeSeesNewerValueOfAddressTakenLocal) {
     program.runAndExpect("3 4 4");
 }
 
+TEST(Compiler, pointerRelationalComparisonsAreUnsigned) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        int main(void) {
+            volatile unsigned long lowBits = 0x10, highBits = 0x8000000000000000UL;
+            char *lo = (char *)lowBits;
+            char *hi = (char *)highBits;
+            int branch = 0;
+            if (hi < lo) {
+                branch = 1;
+            } else {
+                branch = 2;
+            }
+            printf("%d %d %d %d %d %d", lo < hi, hi > lo, lo <= hi, hi >= lo,
+                (char *)0x10 < (char *)0x8000000000000000UL, branch);
+            return 0;
+        }
+    )prg"};
+    program.compile();
+    program.runAndExpect("1 1 1 1 1 2");
+}
+
+TEST(Compiler, pointerComparedWithAnIntegerIsUnsigned) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        int main(void) {
+            volatile unsigned long lowBits = 0x10;
+            char *lo = (char *)lowBits;
+            volatile long lneg = -1;
+            volatile int ineg = -1;
+            volatile unsigned u = 5;
+            volatile __int128 wide = 1;
+            printf("%d %d %d %d %d %d %d %d", lneg < lo, lo > lneg, 0x10L < (char *)0x8000000000000000UL,
+                ineg < lo, lo > ineg, u < lo, lo > wide, lo == wide);
+            return 0;
+        }
+    )prg"};
+    program.compile();
+    program.runAndExpect("0 0 1 0 0 1 1 0");
+}
+
 } // namespace

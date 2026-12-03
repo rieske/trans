@@ -558,6 +558,10 @@ void SemanticAnalysisVisitor::visit(ast::ComparisonExpression& expression) {
     const bool pointerCompare = (leftPtr && rightPtr)
             || (leftPtr && type::isIntegral(right))
             || (rightPtr && type::isIntegral(left));
+    if (pointerCompare && leftPtr != rightPtr) {
+        maybeSetConversion(leftPtr ? expression.getRightOperand() : expression.getLeftOperand(),
+                leftPtr ? left : right, symbolTable, annotations());
+    }
     if (!pointerCompare) {
         rejectFunctionValue(leftRaw, expression.getContext());
         rejectFunctionValue(rightRaw, expression.getContext());
