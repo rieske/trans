@@ -429,9 +429,11 @@ TEST(IrDumpFromC, vlaSizeofIsUseTimeProduct) {
     EXPECT_THAT(compileToIr("int vlasz(int n) { return (int)sizeof(int [n]); }\n"), StrEq(
             "PROC vlasz\n"
             "\t__t0 := L$loc1_n\n"
+            "\t$t0 := __t0\n"
             "\t__t1 := 4\n"
-            "\t$t0 := __t0 * __t1\n"
-            "\tRETURN $t0\n"
+            "\t$t0 := $t0 * __t1\n"
+            "\t$t1 := $t0\n"
+            "\tRETURN $t1\n"
             "ENDPROC vlasz\n"));
 }
 

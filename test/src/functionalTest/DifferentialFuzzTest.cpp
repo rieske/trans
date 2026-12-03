@@ -94,7 +94,7 @@ int main(void) {
     }
 
     std::string expression(int depth) {
-        switch (between(0, depth < expressionDepthLimit ? 11 : 5)) {
+        switch (between(0, depth < expressionDepthLimit ? 12 : 5)) {
         case 0:
             return variable();
         case 1:
@@ -125,6 +125,11 @@ int main(void) {
             const std::string c = expression(depth + 1);
             return "mix(" + a + ", " + b + ", " + c + ")";
         }
+        case 11:
+            if (between(0, 1)) {
+                return "sizeof(" + choose({ "char", "short", "int", "long", "long long" }) + ")";
+            }
+            return "sizeof (+(" + expression(depth + 1) + "))";
         default: {
             const std::string operand = expression(depth + 1);
             return "(" + operand + " >> " + std::to_string(between(0, 7)) + ")";
