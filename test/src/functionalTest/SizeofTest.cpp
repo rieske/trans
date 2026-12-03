@@ -688,4 +688,23 @@ TEST(Compiler, sizeofDerefFunctionPointerIsError) {
     program.assertCompilationErrors("sizeof");
 }
 
+TEST(Compiler, sizeofAndOffsetofHaveTypeSizeT) {
+    SourceProgram program{R"prg(#include <stddef.h>
+        int printf(const char *, ...);
+        struct S { int a; int b; };
+        enum { K = -1 < sizeof(int) };
+        int main(void) {
+            unsigned n = 600000000;
+            volatile int elements = 1 << 30;
+            printf("%d %lu %d %d %d %d %d %d %lu", -1 < sizeof(int), (unsigned long)(n * sizeof(long)),
+                (int)sizeof(sizeof(int)), -1 < offsetof(struct S, b), (int)sizeof(offsetof(struct S, b)), K,
+                (int)sizeof(typeof(sizeof(int))), _Generic(sizeof(int), unsigned long: 1, default: 2),
+                (unsigned long)sizeof(int[elements]));
+            return 0;
+        }
+    )prg"};
+    program.compile();
+    program.runAndExpect("0 4800000000 8 0 8 0 8 1 4294967296");
+}
+
 } // namespace

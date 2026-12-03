@@ -27,7 +27,7 @@ std::optional<type::Type> UnaryExpression::typeAtParseTime(const ParseEnvironmen
     case type::UnaryOp::Addr:
         return type::pointer(*inner);
     case type::UnaryOp::Sizeof:
-        return type::signedInteger();
+        return type::sizeType();
     case type::UnaryOp::LogicalNot: {
         const type::Type converted = type::afterLvalueConversion(*inner);
         if (!type::isProductScalar(converted) && !inner->isFunction()) {
@@ -71,7 +71,7 @@ bool UnaryExpression::evaluateConstant(type::IntegerConstant& value) const {
         if (!bytes) {
             return false;
         }
-        value = type::fromLiteralBits(static_cast<type::Bits>(*bytes), type::signedInteger());
+        value = type::fromLiteralBits(static_cast<type::Bits>(*bytes), type::sizeType());
         return true;
     }
     type::IntegerConstant operand;

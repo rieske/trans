@@ -224,15 +224,12 @@ void SemanticAnalysisVisitor::visit(ast::PrefixExpression& expression) {
 void SemanticAnalysisVisitor::visit(ast::UnaryExpression& expression) {
     if (expression.op() == type::UnaryOp::Sizeof) {
         expression.visitOperand(*this);
+        expression.setTypeAndResult(annotations(), symbolTable.createTemporarySymbol(type::sizeType()));
         if (!expression.getOperandExpression()->hasExpressionType()) {
-            expression.setTypeAndResult(annotations(),
-                    symbolTable.createTemporarySymbol(type::signedInteger()));
             return;
         }
         if (symbols::bitFieldOf(annotations().addressPlan(expression.getOperandExpression()))) {
             semanticError("invalid application of sizeof to a bit-field", expression.getContext());
-            expression.setTypeAndResult(annotations(),
-                    symbolTable.createTemporarySymbol(type::signedInteger()));
             return;
         }
         const type::Type measured = expression.operandType();
@@ -243,7 +240,6 @@ void SemanticAnalysisVisitor::visit(ast::UnaryExpression& expression) {
                     "invalid application of ‘sizeof’ to incomplete type ‘" + measured.to_string() + "’",
                     expression.getContext());
         }
-        expression.setTypeAndResult(annotations(), symbolTable.createTemporarySymbol(type::signedInteger()));
         return;
     }
 

@@ -67,7 +67,7 @@ INSTANTIATE_TEST_SUITE_P(Compiler, TypeofSizeCatalog, testing::Values(
     TypeofSizeCase{"unaryMinus", "", "int x; x = 1;\n", "-x", "4"},
     TypeofSizeCase{"bitwiseNot", "", "int x; x = 1;\n", "~x", "4"},
     TypeofSizeCase{"logicalNot", "", "int x; x = 1;\n", "!x", "4"},
-    TypeofSizeCase{"sizeofExpr", "", "int x; x = 0;\n", "sizeof x", "4"},
+    TypeofSizeCase{"sizeofExpr", "", "int x; x = 0;\n", "sizeof x", "8"},
     TypeofSizeCase{"cast", "", "int x; x = 0;\n", "(long)x", "8"},
     TypeofSizeCase{"compoundLiteralScalar", "", "", "(int){1}", "4"},
     TypeofSizeCase{"compoundLiteralStruct",

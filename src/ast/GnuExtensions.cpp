@@ -15,6 +15,7 @@
 #include "scanner/Token.h"
 #include "translation_unit/Context.h"
 #include "types/Type.h"
+#include "types/TypeQuery.h"
 #include "util/Diagnostic.h"
 
 #include <cstddef>
@@ -394,7 +395,7 @@ bool GnuExtensions::acceptOffsetof(parser::TokenStream& tokenStream,
     const type::OffsetofResult off = type::resolveOffsetof(typeSpec->getType(), member);
     if (off.status == type::OffsetofStatus::Ok) {
         builder.pushExpression(std::make_unique<ConstantExpression>(
-                Constant { std::to_string(off.offsetBytes), type::signedInteger(), context }));
+                Constant { std::to_string(off.offsetBytes), type::sizeType(), context }));
         return true;
     }
     return failOffsetof(context, off.status, member, builder);

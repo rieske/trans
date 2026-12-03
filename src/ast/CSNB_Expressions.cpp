@@ -240,13 +240,6 @@ void sizeofTypeExpression(AbstractSyntaxTreeBuilderContext& context) {
         context.error(sizeofKw.context, "cannot determine type of typeof operand");
         return;
     }
-    if (typeSpec.enumerators().empty()) {
-        if (auto bytes = type::sizeofObject(typeSpec.getType(), context.environment().gnuExtensions())) {
-            context.pushExpression(std::make_unique<ConstantExpression>(
-                    Constant { std::to_string(*bytes), type::signedInteger(), sizeofKw.context }));
-            return;
-        }
-    }
     context.pushExpression(std::make_unique<UnaryExpression>(
             type::UnaryOp::Sizeof,
             std::make_unique<TypeNameExpression>(std::move(typeSpec), sizeofKw.context)));

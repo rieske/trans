@@ -181,6 +181,11 @@ inline bool valueIsSigned(const Type& t) {
     return true;
 }
 
+// size_t, the type of sizeof and offsetof.
+inline Type sizeType() {
+    return unsignedLong();
+}
+
 // Lvalue conversion (C 6.3.2.1): decay array/function, drop top-level cv.
 inline Type afterLvalueConversion(const Type& t) {
     Type converted = t;
