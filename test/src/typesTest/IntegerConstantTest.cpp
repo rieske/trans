@@ -154,12 +154,12 @@ TEST(IntegerConstant, enumUnderlyingTypeSelectsByRange) {
     auto v = [](long n) {
         return type::signedValue(type::fromHostLong(n));
     };
-    EXPECT_TRUE(type::enumUnderlyingType(v(0), v(1)).equivalentTo(type::signedInteger()));
+    EXPECT_TRUE(type::enumUnderlyingType(v(0), v(1)).equivalentTo(type::unsignedInteger()));
     EXPECT_TRUE(type::enumUnderlyingType(v(-1), v(1)).equivalentTo(type::signedInteger()));
     EXPECT_TRUE(type::enumUnderlyingType(v(0), v(0x80000000L)).equivalentTo(type::unsignedInteger()));
-    EXPECT_TRUE(type::enumUnderlyingType(v(0x100000000L), v(0x100000000L)).equivalentTo(type::signedLong()));
-    EXPECT_TRUE(type::enumUnderlyingType(v(0), v(0x100000000L)).equivalentTo(type::signedLong()));
-    EXPECT_TRUE(type::enumUnderlyingType(v(42), v(42)).equivalentTo(type::signedInteger()));
+    EXPECT_TRUE(type::enumUnderlyingType(v(0x100000000L), v(0x100000000L)).equivalentTo(type::unsignedLong()));
+    EXPECT_TRUE(type::enumUnderlyingType(v(0), v(0x100000000L)).equivalentTo(type::unsignedLong()));
+    EXPECT_TRUE(type::enumUnderlyingType(v(42), v(42)).equivalentTo(type::unsignedInteger()));
     EXPECT_TRUE(type::enumUnderlyingType(v(0x80000000L), v(0x80000000L)).equivalentTo(
             type::unsignedInteger()));
 }

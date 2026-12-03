@@ -33,6 +33,8 @@ unsigned g[16] = { 3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5, 8, 9, 7, 9, 3 };
 unsigned long gl[16] = { 2, 7, 1, 8, 2, 8, 1, 8, 2, 8, 4, 5, 9, 0, 4, 5 };
 unsigned gu;
 unsigned long gul;
+typedef enum FE fe_t;
+enum FE { FE1 = 1 };
 unsigned gz;
 )" + zType + R"( *pz;
 unsigned long restoreBody(void) { gz = 7; *pz = 9; return 0; }
@@ -64,6 +66,7 @@ int main(void) {
         out += "  unsigned la[4] = { 0, 0, 0, 0 };\n  unsigned long lb[4] = { 0, 0, 0, 0 };\n";
         out += "  " + zType + " z = 9;\n  pz = &z;\n";
         out += "  unsigned long w0 = 1;\n  unsigned short w1 = 65535;\n  unsigned char w2 = 255;\n";
+        out += "  fe_t ev = FE1;\n";
         out += "  volatile unsigned long *pn = &gn;\n";
         out += "  unsigned long tags = 0;\n";
         for (int i = 0; i < 3; ++i) {
@@ -81,7 +84,7 @@ int main(void) {
             out += "  printf(\"%lu \", (unsigned long)v" + std::to_string(i) + ");\n";
         }
         out += "  printf(\"%lu %u %u \", w0, (unsigned)w1, (unsigned)w2);\n";
-        out += "  printf(\"%lu \", tags);\n";
+        out += "  printf(\"%lu %lu \", tags, (unsigned long)ev);\n";
         out += "  printf(\"%u %lu %d %u %u %u %u %u %lu %u %d %lu \", vg0, vg1, vg2, vg3, vga[0], vga[1], vga[2],"
                " vga[3], vgr.a, vgr.b, vgr.c, *pn);\n";
         out += "  printf(\"%u %lu %u %u %u %u %lu %lu %lu %lu %u %lu %lu\\n\", ua, ub, la[0], la[1], la[2], la[3],"
@@ -113,7 +116,7 @@ int main(void) {
         case 3:
             return "*pb";
         case 4:
-            return choose({ "ua", "ub", "gu", "gul", "la[1]", "lb[2]" });
+            return choose({ "ua", "ub", "gu", "gul", "la[1]", "lb[2]", "ev" });
         case 5:
             return volatileObject(depth);
         case 6:
@@ -162,7 +165,7 @@ int main(void) {
         case 2:
             return "*pb";
         case 3:
-            return choose({ "ua", "ub", "gu", "gul" });
+            return choose({ "ua", "ub", "gu", "gul", "ev" });
         case 4:
             return "la[(" + expression(1) + ") & 3]";
         case 5:

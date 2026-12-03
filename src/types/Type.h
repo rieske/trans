@@ -90,6 +90,8 @@ public:
     friend Type incompleteArray(const Type& elementType);
     friend Type variableArray(const Type& elementType, std::shared_ptr<VlaBound> bound);
     friend Type incompleteRecord(bool asUnion);
+    friend Type incompleteEnum();
+    friend void completeEnum(Type& enumType, const Type& underlying);
     friend Type structure(const std::vector<std::pair<std::string, Type>>& members);
     friend const char* completeStructure(Type& structType, const std::vector<MemberSpec>& members,
             bool packed);
@@ -185,7 +187,12 @@ public:
 private:
     // Closed sum: exactly one arm active (std::variant). Qualifiers are orthogonal.
     struct VoidPayload {};
-    struct PrimitivePayload { Primitive value; };
+    struct PrimitivePayload {
+        Primitive value;
+        std::shared_ptr<Primitive> enumUnderlying;
+
+        const Primitive& get() const { return enumUnderlying ? *enumUnderlying : value; }
+    };
     struct PointerPayload { std::shared_ptr<Type> pointee; };
     struct FunctionPayload { Function value; };
     struct ArrayPayload {
@@ -234,6 +241,9 @@ Type variableArray(const Type& elementType, std::shared_ptr<VlaBound> bound = {}
 // Pointers and aliases that share structureBodyIdentity() see the same body when
 // completeStructure/completeUnion mutates it - required for self-referential tags.
 Type incompleteRecord(bool asUnion = false);
+// int until completeEnum sets the underlying type for every copy.
+Type incompleteEnum();
+void completeEnum(Type& enumType, const Type& underlying);
 BitField makeBitField(const Type& declared, int width, int shift);
 
 struct FoundMember {

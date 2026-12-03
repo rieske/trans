@@ -40,7 +40,7 @@ inline SignedBits signedValue(const IntegerConstant& value) {
     return static_cast<SignedBits>(value.bits);
 }
 
-// Smallest of {int, unsigned, long, unsigned long, i128, u128} covering [min, max].
+// As gcc: unsigned unless an enumerator is negative.
 Type enumUnderlyingType(SignedBits min, SignedBits max);
 IntegerConstant nextEnumerator(const IntegerConstant& value);
 

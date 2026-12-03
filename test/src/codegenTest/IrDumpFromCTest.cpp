@@ -1108,6 +1108,15 @@ TEST(IrDumpFromC, voidValuesAreNeverMaterialized) {
             "ENDPROC main\n"));
 }
 
+TEST(IrDumpFromC, aConstantChangingSignednessNeedsNoCopyAtO1) {
+    const char* src = R"(enum E { EA, EB };
+        void toInt(int *p) { *p = 7; }
+        void toEnum(enum E *p) { *p = EB; }
+    )";
+    const std::string o1 = compileToIr(src, 1);
+    EXPECT_THAT(countSubstr(procedureDump(o1, "toEnum"), "\n"), Eq(countSubstr(procedureDump(o1, "toInt"), "\n")));
+}
+
 TEST(IrDumpFromC, optimizationKeepsEveryAccessOfAVolatileLocal) {
     const char* src = R"(int opq(int);
         int dce(void) { volatile int v = 1; v; v = 2; v = 3; return 0; }

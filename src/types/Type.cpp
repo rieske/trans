@@ -126,6 +126,18 @@ Type signedInteger(const std::vector<Qualifier>& qualifiers) {
 Type unsignedInteger(const std::vector<Qualifier>& qualifiers) {
     return primitive(Primitive::unsignedInteger(), qualifiers);
 }
+Type incompleteEnum() {
+    Type result = signedInteger();
+    std::get<Type::PrimitivePayload>(result._payload).enumUnderlying =
+            std::make_shared<Primitive>(Primitive::signedInteger());
+    return result;
+}
+void completeEnum(Type& enumType, const Type& underlying) {
+    const auto* p = std::get_if<Type::PrimitivePayload>(&enumType._payload);
+    if (p && p->enumUnderlying) {
+        *p->enumUnderlying = underlying.getPrimitive();
+    }
+}
 Type signedLong(const std::vector<Qualifier>& qualifiers) {
     return primitive(Primitive::signedLong(), qualifiers);
 }
@@ -186,7 +198,7 @@ Type::Type(std::vector<Qualifier> qualifiers) : _payload { VoidPayload {} } {
 Type::Type(const Primitive& primitive, std::vector<Qualifier> qualifiers) :
         Type { qualifiers }
 {
-    _payload = PrimitivePayload { primitive };
+    _payload = PrimitivePayload { primitive, nullptr };
 }
 
 Type::Type(const Type& returnType, const std::vector<Type>& arguments, bool variadic) {
@@ -223,7 +235,7 @@ int Type::getSize() const {
         return a->sizeBytes;
     }
     if (const auto* prim = std::get_if<PrimitivePayload>(&_payload)) {
-        return prim->value.getSize();
+        return prim->get().getSize();
     }
     if (const auto* b = body()) {
         return b->size;
@@ -265,7 +277,7 @@ bool Type::isPrimitive() const {
 
 Primitive Type::getPrimitive() const {
     if (const auto* p = std::get_if<PrimitivePayload>(&_payload)) {
-        return p->value;
+        return p->get();
     }
     ice("getPrimitive on non-primitive type");
 }

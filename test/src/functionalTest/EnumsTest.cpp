@@ -821,4 +821,52 @@ TEST(Compiler, enumeratorInitializedByANestedEnumStillShadows) {
     program.runAndExpect("1 4");
 }
 
+TEST(Compiler, enumWithoutNegativeValuesIsUnsigned) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        enum E { EA, EB, EC = 3 };
+        enum N { NA = -1, NB };
+        struct { enum E f : 2; } v;
+        int main(void) {
+            enum E x = EA;
+            enum N n = NB;
+            v.f = EC;
+            printf("%d %d %d %d", v.f == EC, _Generic(x, unsigned: 1, int: 2, default: 3),
+                _Generic(EA, unsigned: 1, int: 2, default: 3), _Generic(n, unsigned: 1, int: 2, default: 3));
+            return 0;
+        }
+    )prg"};
+    program.compile();
+    program.runAndExpect("1 1 2 2");
+}
+
+TEST(Compiler, enumTagUsedBeforeItsDefinitionHasTheDefinedType) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        enum E;
+        void f(enum E *p);
+        enum E { EA, EB };
+        void f(enum E *p) { *p = EB; }
+        typedef enum C c_t;
+        c_t g(void);
+        enum C { CA, CB };
+        enum C g(void) { return CB; }
+        typedef enum W w_t;
+        w_t w(void);
+        enum W { WA = 0x100000000 };
+        enum W w(void) { return WA; }
+        enum N;
+        enum N n(void);
+        enum N { NA = -1 };
+        enum N n(void) { return NA; }
+        int main(void) {
+            enum E e = EA;
+            f(&e);
+            c_t c = g();
+            printf("%d %d %d %d %d", e, _Generic(c, enum C: 1, default: 0), c - 2 > 0, (int)sizeof(w_t), n() < 0);
+            return 0;
+        }
+    )prg"};
+    program.compile();
+    program.runAndExpect("1 1 1 8 1");
+}
+
 } // namespace
