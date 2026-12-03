@@ -86,6 +86,12 @@ inline void setAnalyzedType(ast::Expression& expr, const type::Type& t,
     expr.setTypeAndResult(store, symbolTable.createTemporarySymbol(t));
 }
 
+inline void setLvalueResult(ast::Expression& expr, const type::Type& lvalueType, const type::Type& valueType,
+        SymbolTable& symbolTable, symbols::AnnotationStore& store) {
+    expr.setTypeAndResult(store, symbolTable.createTemporarySymbol(valueType));
+    expr.setType(lvalueType);
+}
+
 // Reports whether the value was an array, and so now holds a pointer to its first element.
 inline bool decayArrayValue(ast::Expression& expr, SymbolTable& symbolTable,
         symbols::AnnotationStore& store) {

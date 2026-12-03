@@ -120,7 +120,7 @@ void SemanticAnalysisVisitor::visit(ast::ArrayAccess& arrayAccess) {
     } else {
         const auto& addr = symbolTable.createTemporarySymbol(type::pointer(elementType));
         arrayAccess.setLvalueSymbol(annotations(), addr);
-        arrayAccess.setTypeAndResult(annotations(), symbolTable.createTemporarySymbol(elementType));
+        setLvalueResult(arrayAccess, elementType, elementType, symbolTable, annotations());
     }
     annotations().setAddressPlan(&arrayAccess, symbols::AddressPlan { indexPlan });
 }
@@ -173,10 +173,7 @@ void SemanticAnalysisVisitor::visit(ast::MemberAccess& memberAccess) {
         const type::Type valueType = found->bitField
                 ? type::promoteBitField(*found->bitField, memberType)
                 : memberType;
-        memberAccess.setTypeAndResult(annotations(), symbolTable.createTemporarySymbol(valueType));
-        if (found->bitField) {
-            memberAccess.setType(memberType);
-        }
+        setLvalueResult(memberAccess, memberType, valueType, symbolTable, annotations());
     }
 }
 
@@ -303,7 +300,7 @@ void SemanticAnalysisVisitor::visit(ast::UnaryExpression& expression) {
                 expression.setLvalueSymbol(annotations(), addr);
                 expression.setAggregateAddressResult(annotations(), addr, pointee);
             } else {
-                expression.setTypeAndResult(annotations(), symbolTable.createTemporarySymbol(pointee));
+                setLvalueResult(expression, pointee, pointee, symbolTable, annotations());
                 expression.setLvalueSymbol(annotations(), *expression.operandSymbol(annotations()));
             }
             break;
@@ -424,7 +421,7 @@ void SemanticAnalysisVisitor::visit(ast::CompoundLiteral& expression) {
     }
     symbols::ValueEntry home = symbolTable.isAtFileScope()
             ? symbolTable.createUnnamedStaticObject(target, expression.getContext())
-            : symbolTable.createTemporarySymbol(target);
+            : symbolTable.createUnnamedLocalObject(target);
     expression.setTypeAndResult(annotations(), home);
     if (home.isGlobal()) {
         lowerStaticInit(home.getName(), target, &list, expression.getContext());

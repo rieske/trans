@@ -619,6 +619,33 @@ TEST(IrDumpFromC, volatileTargetResultsAreUnqualifiedAtO1) {
             "\tRETURN\n"));
 }
 
+TEST(IrDumpFromC, volatileReadsCoalesceIntoTheirDestinationAtO1) {
+    const char* src = "volatile struct { int x; } vs; volatile int va[4]; volatile int *vp; volatile int vg;\n"
+                      "int f(int i) { int a = vs.x; int b = va[i]; int c = *vp; int d = vg; return a + b + c + d; }\n";
+    EXPECT_THAT(procedureDump(compileToIr(src, 1), "f"), AllOf(
+            HasSubstr("\tL$loc1_a := *$t0 (volatile)\n"),
+            HasSubstr("\tL$loc1_b := *$t1 (volatile)\n"),
+            HasSubstr("\tL$loc1_c := *vp (volatile)\n"),
+            HasSubstr("\tL$loc1_d := vg (volatile)\n")));
+}
+
+TEST(IrDumpFromC, accessesOfAVolatileCompoundLiteralAreKeptAtO1) {
+    const char* src = "void opq(int *);\n"
+                      "int read(int x) { int a = (volatile int){x}; return a; }\n"
+                      "int escaped(void) { int x = 1; opq(&x); int a = (volatile int){x}; return a; }\n"
+                      "int loop(int n, int m) { int s = 0; for (int i = 0; i < n; i++) s += (volatile int){m}; return s; }\n"
+                      "static int twice(volatile int v) { return v + v; }\n"
+                      "int passed(int y) { return twice((volatile int){y}); }\n";
+    const auto ir = compileToIr(src, 1);
+    EXPECT_THAT(procedureDump(ir, "read"), HasSubstr("\tL$loc1_a := $t"));
+    EXPECT_THAT(procedureDump(ir, "escaped"), HasSubstr("\tL$loc2_a := $t"));
+    const std::string loop = procedureDump(ir, "loop");
+    EXPECT_THAT(loop.find(" := L$loc3_m\n"), AllOf(Ne(std::string::npos), Gt(loop.find("CMP "))));
+    const std::string passed = procedureDump(ir, "passed");
+    EXPECT_THAT(passed, Not(HasSubstr("L$loc6_y (volatile)")));
+    EXPECT_THAT(countSubstr(passed, "(volatile)"), Eq(2));
+}
+
 TEST(IrDumpFromC, strengthReduceStepsIndexedPointerWithPrefixIncrement) {
     const char* src = "int f(int *a, int n) { long i; int s = 0; for (i = 0; i < n; ++i) s += a[i]; return s; }\n";
     EXPECT_THAT(procedureDump(compileToIr(src, 1), "f"), HasSubstr("$sr0 := &L$loc1_a[L$loc1_i] stride=4 (ptr)"));
@@ -1077,6 +1104,33 @@ TEST(IrDumpFromC, voidValuesAreNeverMaterialized) {
             "\t$t3 := 0\n"
             "\tRETURN $t3\n"
             "ENDPROC main\n"));
+}
+
+TEST(IrDumpFromC, optimizationKeepsEveryAccessOfAVolatileLocal) {
+    const char* src = R"(int opq(int);
+        int dce(void) { volatile int v = 1; v; v = 2; v = 3; return 0; }
+        int copy(void) { volatile int v = 1; int a = v; return opq(a) + opq(a); }
+        int forward(int x) { volatile int v; volatile int *p = &v; *p = x; return v; }
+        int number(int x) { volatile int v = x; return (v + 1) * (v + 1); }
+        int fold(void) { volatile int v = 3; return v + 1; }
+        int hoist(int n) { volatile int v = n; int s = 0; for (int i = 0; i < n; i++) s += v; return s; }
+        int coalesce(int a, int b) { volatile int v; v = a + b; return 0; }
+        static int callee(int x) { volatile int v = x; return v - v; }
+        int inlined(int x) { return callee(x); }
+    )";
+    const std::string o0 = compileToIr(src, 0);
+    const std::string o1 = compileToIr(src, 1);
+    const std::pair<const char*, const char*> procedures[] = { { "dce", "dce" }, { "copy", "copy" },
+        { "forward", "forward" }, { "number", "number" }, { "fold", "fold" }, { "hoist", "hoist" },
+        { "coalesce", "coalesce" }, { "inlined", "callee" } };
+    for (const auto& [optimized, reference] : procedures) {
+        const std::string after = procedureDump(o1, optimized);
+        const std::string before = procedureDump(o0, reference);
+        EXPECT_THAT(countSubstr(after, "_v"), Eq(countSubstr(before, "_v"))) << optimized;
+        EXPECT_THAT(countSubstr(after, "(volatile)"), Eq(countSubstr(before, "(volatile)"))) << optimized;
+    }
+    const std::string hoist = procedureDump(o1, "hoist");
+    EXPECT_THAT(hoist.find("_v (volatile)"), AllOf(Ne(std::string::npos), Gt(hoist.find("CMP "))));
 }
 
 } // namespace

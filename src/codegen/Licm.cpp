@@ -118,7 +118,7 @@ bool isHoistable(const Cfg& cfg, const Instruction& inst, const NaturalLoop& loo
         return false;
     }
     const Value* dest = findValue(index, inst.result);
-    if (!dest || dest->isVolatile() || !dest->isExpressionTemp()
+    if (!dest || !dest->isExpressionTemp()
             || index.addressTaken.count(inst.result) != 0) {
         return false;
     }

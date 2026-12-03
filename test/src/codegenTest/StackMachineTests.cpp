@@ -597,23 +597,6 @@ TEST_F(StackMachineTest, sub_reg_reg) {
     expectRegisterContains(rcx, v3);
 }
 
-TEST_F(StackMachineTest, sub_volatileExpressionTempResultStaysInRegister) {
-    registers->bind(*rax, v1);
-    registers->bind(*rbx, v2);
-    Value temp = v3;
-    temp.markExpressionTemp();
-    temp.markVolatile();
-
-    StackMachine stackMachine { &assemblyCode, att, *registers, names };
-    stackMachine.setScope( { v1, v2, temp });
-
-    stackMachine.sub(v1.id(), v2.id(), temp.id());
-
-    expectCode("\tmovq %rax, %rcx\n"
-            "\tsubq %rbx, %rcx\n");
-    expectRegisterContains(rcx, temp);
-}
-
 TEST_F(StackMachineTest, sub_volatileLocalResultIsStored) {
     registers->bind(*rax, v1);
     registers->bind(*rbx, v2);
