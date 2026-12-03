@@ -21,7 +21,8 @@ class ProgramGenerator {
         // depend on whether the call or the write comes first. w0-w2 are written only as values that
         // nothing else in the same expression reads. gn is reached only through the volatile pn,
         // because only volatile accesses have a count gcc and trans must agree on.
-        std::string out = R"(int printf(const char *, ...);
+        std::string out = R"(#define TAG(e) _Generic((e), int: 1, unsigned: 2, long: 3, unsigned long: 4, default: 5)
+int printf(const char *, ...);
 unsigned long opqBody(unsigned long x) { return x * 3 + 1; }
 void touchBody(unsigned *p, unsigned long *q) { *p = *p * 5 + 3; *q = *q * 7 + 1; }
 short mixBody(signed char a, short b, int c) { return (short)((unsigned)a * 3u + (unsigned)b - (unsigned)c); }
@@ -64,6 +65,13 @@ int main(void) {
         out += "  " + zType + " z = 9;\n  pz = &z;\n";
         out += "  unsigned long w0 = 1;\n  unsigned short w1 = 65535;\n  unsigned char w2 = 255;\n";
         out += "  volatile unsigned long *pn = &gn;\n";
+        out += "  unsigned long tags = 0;\n";
+        for (int i = 0; i < 3; ++i) {
+            const std::string k = "(int)((" + constant(0) + ") % 2147483647u)";
+            out += "  { enum { K = " + k + " }; printf(\"%d %d \", K, " + k + "); }\n";
+        }
+        const std::string n = "(" + constant(0) + ") % 13u + 1u";
+        out += "  { char kd[" + n + "]; printf(\"%lu %lu \", (unsigned long)sizeof kd, (unsigned long)(" + n + ")); }\n";
         const int statementCount = between(10, 30);
         for (int i = 0; i < statementCount; ++i) {
             out += statement(0);
@@ -73,6 +81,7 @@ int main(void) {
             out += "  printf(\"%lu \", (unsigned long)v" + std::to_string(i) + ");\n";
         }
         out += "  printf(\"%lu %u %u \", w0, (unsigned)w1, (unsigned)w2);\n";
+        out += "  printf(\"%lu \", tags);\n";
         out += "  printf(\"%u %lu %d %u %u %u %u %u %lu %u %d %lu \", vg0, vg1, vg2, vg3, vga[0], vga[1], vga[2],"
                " vga[3], vgr.a, vgr.b, vgr.c, *pn);\n";
         out += "  printf(\"%u %lu %u %u %u %u %lu %lu %lu %lu %u %lu %lu\\n\", ua, ub, la[0], la[1], la[2], la[3],"
@@ -198,7 +207,7 @@ int main(void) {
 
     std::string statement(int depth) {
         const std::string indent(static_cast<std::size_t>(2 * depth + 2), ' ');
-        const int kind = between(0, 13);
+        const int kind = between(0, 14);
         if (kind <= 4) {
             const std::string target = lvalue();
             const std::string op = choose({ "=", "+=", "^=", "|=" });
@@ -268,7 +277,50 @@ int main(void) {
             return indent + "{ unsigned long da = 0; int dk = 0; do da += *pn ^ " + read
                     + "; while (++dk < 3); ub ^= da; }\n";
         }
+        if (kind == 14) {
+            // Parse-time typing does not promote bit-fields yet (row 147).
+            std::string e = expression(0);
+            while (e.find("vgr.c") != std::string::npos) {
+                e = expression(0);
+            }
+            return indent + "tags = tags * 37 + TAG(+(" + e + ")) * 6 + TAG((typeof(+(" + e + ")))0);\n";
+        }
         return indent + "ua = " + expression(0) + ";\n";
+    }
+
+    std::string constant(int depth) {
+        switch (between(0, depth < 3 ? 7 : 1)) {
+        case 0:
+            return std::to_string(rng()) + "u";
+        case 1: {
+            const unsigned long high = rng();
+            const unsigned long low = rng();
+            return std::to_string(high << 32 | low) + "UL";
+        }
+        case 2: {
+            const std::string value = constant(depth + 1);
+            const std::string op = choose({ "<<", ">>" });
+            return "((" + value + ") + 0u " + op + " " + std::to_string(between(0, 31)) + ")";
+        }
+        case 3: {
+            const std::string condition = constant(depth + 1);
+            const std::string yes = constant(depth + 1);
+            const std::string no = constant(depth + 1);
+            return "(" + condition + " ? " + yes + " : " + no + ")";
+        }
+        case 4: {
+            const std::string type = choose({ "unsigned char", "unsigned short", "unsigned", "unsigned long" });
+            return "((" + type + ")(" + constant(depth + 1) + ") + 0u)";
+        }
+        case 5:
+            return "sizeof(" + choose({ "char", "short", "int", "long", "long long" }) + ")";
+        default: {
+            const std::string left = constant(depth + 1);
+            const std::string op = choose({ "+", "-", "*", "&", "|", "^", "<", "==" });
+            const std::string right = constant(depth + 1);
+            return "(" + left + " " + op + " " + right + ")";
+        }
+        }
     }
 
     std::string vlaBlockWithChangedBounds(const std::string& indent) {

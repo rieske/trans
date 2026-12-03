@@ -36,11 +36,13 @@ public:
     symbols::LabelEntry* getExitLabel(symbols::AnnotationStore& store) const;
 
     bool evaluateConstant(type::IntegerConstant& value) const override;
+    void setParseTimeType(std::optional<type::Type> type) { parseTimeType = std::move(type); }
 
 private:
     std::unique_ptr<Expression> condition;
     std::unique_ptr<Expression> trueExpression;
     std::unique_ptr<Expression> falseExpression;
+    std::optional<type::Type> parseTimeType;
 };
 
 } // namespace ast

@@ -340,8 +340,10 @@ void conditionalExpression(AbstractSyntaxTreeBuilderContext& context) {
     auto falseExpression = context.popExpression();
     auto trueExpression = context.popExpression();
     auto condition = context.popExpression();
-    context.pushExpression(std::make_unique<ConditionalExpression>(
-            std::move(condition), std::move(trueExpression), std::move(falseExpression)));
+    auto node = std::make_unique<ConditionalExpression>(
+            std::move(condition), std::move(trueExpression), std::move(falseExpression));
+    node->setParseTimeType(node->typeAtParseTime(context.environment()));
+    context.pushExpression(std::move(node));
 }
 
 void assignmentExpression(AbstractSyntaxTreeBuilderContext& context) {

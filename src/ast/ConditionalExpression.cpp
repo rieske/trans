@@ -73,6 +73,8 @@ bool ConditionalExpression::evaluateConstant(type::IntegerConstant& value) const
     }
     if (hasExpressionType()) {
         value = type::convert(value, expressionType());
+    } else if (parseTimeType) {
+        value = type::convert(value, *parseTimeType);
     }
     return true;
 }
