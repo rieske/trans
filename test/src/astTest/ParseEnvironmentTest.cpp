@@ -128,7 +128,7 @@ TEST(ParseEnvironment, typedefAndEnumThroughSession) {
     EXPECT_TRUE(env.lookupEnumConstant("BLUE", v));
     EXPECT_EQ(type::toHostLong(v), 11);
     auto closed = env.endEnumDefinition("Color");
-    EXPECT_TRUE(closed.underlying.equivalentTo(type::signedInteger()));
+    EXPECT_TRUE(closed.underlying.equivalentTo(type::unsignedInteger()));
     ASSERT_EQ(closed.enumerators.size(), 3u);
     EXPECT_EQ(closed.enumerators[2].name, "BLUE");
     type::IntegerConstant stored;
@@ -136,7 +136,7 @@ TEST(ParseEnvironment, typedefAndEnumThroughSession) {
     EXPECT_EQ(type::toHostLong(stored), 10);
     auto tag = env.lookupEnumTag("Color");
     ASSERT_TRUE(tag.has_value());
-    EXPECT_TRUE(tag->equivalentTo(type::signedInteger()));
+    EXPECT_TRUE(tag->equivalentTo(type::unsignedInteger()));
 }
 
 TEST(ParseEnvironment, endEnumDefinitionRegistersLargeTag) {
@@ -146,13 +146,31 @@ TEST(ParseEnvironment, endEnumDefinitionRegistersLargeTag) {
     env.addEnumerator("A", type::fromHostLong(0x100000000L));
     env.addEnumerator("B");
     auto closed = env.endEnumDefinition("E");
-    EXPECT_TRUE(closed.underlying.equivalentTo(type::signedLong()));
+    EXPECT_TRUE(closed.underlying.equivalentTo(type::unsignedLong()));
     auto tag = env.lookupEnumTag("E");
     ASSERT_TRUE(tag.has_value());
-    EXPECT_TRUE(tag->equivalentTo(type::signedLong()));
+    EXPECT_TRUE(tag->equivalentTo(type::unsignedLong()));
     type::IntegerConstant v;
     EXPECT_TRUE(env.lookupEnumConstant("B", v));
     EXPECT_EQ(type::toHostLong(v), 0x100000001L);
+}
+
+TEST(ParseEnvironment, endEnumDefinitionCompletesTheTagUsedBeforeIt) {
+    LexicalSession session;
+    ParseEnvironment parent{session};
+    type::Type forward = parent.ensureEnumTag("E");
+    type::Type outer = parent.ensureEnumTag("O");
+    EXPECT_TRUE(forward.equivalentTo(type::signedInteger()));
+    ParseEnvironment nested{session, parent};
+    session.openBrace(BraceFrame::EnumBody);
+    nested.addEnumerator("OA", type::fromHostLong(1));
+    nested.endEnumDefinition("O");
+    session.openBrace(BraceFrame::EnumBody);
+    parent.addEnumerator("A", type::fromHostLong(1));
+    parent.endEnumDefinition("E");
+    EXPECT_TRUE(forward.equivalentTo(type::unsignedInteger()));
+    EXPECT_TRUE(parent.ensureEnumTag("E").equivalentTo(type::unsignedInteger()));
+    EXPECT_TRUE(outer.equivalentTo(type::signedInteger()));
 }
 
 TEST(ParseEnvironment, endEnumDefinitionAnonymousDoesNotRegisterTag) {
@@ -161,7 +179,7 @@ TEST(ParseEnvironment, endEnumDefinitionAnonymousDoesNotRegisterTag) {
     session.openBrace(BraceFrame::EnumBody);
     env.addEnumerator("A", type::fromHostLong(1));
     auto closed = env.endEnumDefinition();
-    EXPECT_TRUE(closed.underlying.equivalentTo(type::signedInteger()));
+    EXPECT_TRUE(closed.underlying.equivalentTo(type::unsignedInteger()));
     ASSERT_EQ(closed.enumerators.size(), 1u);
     EXPECT_FALSE(env.lookupEnumTag("").has_value());
 }
@@ -213,14 +231,14 @@ TEST(ParseEnvironment, nestedEnumBodyKeepsItsOwnEnumeratorsAndRange) {
     ASSERT_TRUE(env.addEnumerator("C", type::fromHostLong(3)));
     session.closeBrace();
     auto inner = env.endEnumDefinition("F");
-    EXPECT_TRUE(inner.underlying.equivalentTo(type::signedInteger()));
+    EXPECT_TRUE(inner.underlying.equivalentTo(type::unsignedInteger()));
     ASSERT_EQ(inner.enumerators.size(), 1u);
     EXPECT_EQ(inner.enumerators[0].name, "C");
     EXPECT_EQ(type::toHostLong(inner.enumerators[0].value), 3);
     ASSERT_TRUE(env.addEnumerator("B", type::fromHostLong(4)));
     session.closeBrace();
     auto outer = env.endEnumDefinition("E");
-    EXPECT_TRUE(outer.underlying.equivalentTo(type::signedInteger()));
+    EXPECT_TRUE(outer.underlying.equivalentTo(type::unsignedInteger()));
     ASSERT_EQ(outer.enumerators.size(), 2u);
     EXPECT_EQ(outer.enumerators[0].name, "A");
     EXPECT_EQ(type::toHostLong(outer.enumerators[0].value), 1);

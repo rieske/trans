@@ -329,7 +329,7 @@ TEST(IrPasses, foldConstants_chainsInBlock) {
             "ENDPROC f\n"));
 }
 
-TEST(IrPasses, foldConstants_tracksAssignOfKnownConstant) {
+TEST(IrPasses, foldConstants_assignOfKnownConstantBecomesConstant) {
     IntermediateRepresentation ir;
     IrN n { ir.strings };
     ir.procedures.push_back(makeProc(ir.strings, "f", {
@@ -346,11 +346,46 @@ TEST(IrPasses, foldConstants_tracksAssignOfKnownConstant) {
     EXPECT_THAT(toString(ir), StrEq(
             "PROC f\n"
             "\tt0 := 1\n"
-            "\ta := t0\n"
+            "\ta := 1\n"
             "\tt1 := 2\n"
-            "\tb := t1\n"
+            "\tb := 2\n"
             "\tt2 := 3\n"
             "\tRETURN t2\n"
+            "ENDPROC f\n"));
+}
+
+TEST(IrPasses, foldConstants_assignConvertsKnownConstantToTheDestinationType) {
+    IntermediateRepresentation ir;
+    IrN n { ir.strings };
+    type::sysv::Classification sign = type::sysv::integerScalar(1);
+    sign.gprExtend = type::sysv::GprExtend::Sign;
+    ProcedureFrame frame;
+    frame.locals = {
+        codegen::Value { n("sc"), 0, Type::INTEGRAL, 1, sign }, integral(ir.strings, "i1"),
+        integral(ir.strings, "uc", 1), integral(ir.strings, "i2"),
+        integral(ir.strings, "l", 8), integral(ir.strings, "i4"),
+    };
+    ir.procedures.push_back(makeProc(ir.strings, "f", {
+            ir::assignConstant(n("-1"), n("sc")),
+            ir::assign(n("sc"), n("i1")),
+            ir::assignConstant(n("255"), n("uc")),
+            ir::assign(n("uc"), n("i2")),
+            ir::assignConstant(n("0x100000002"), n("l")),
+            ir::assign(n("l"), n("i4")),
+            ir::ret(n("i1")),
+    }, std::move(frame)));
+
+    foldConstants(ir.procedures.front(), ir.strings);
+
+    EXPECT_THAT(toString(ir), StrEq(
+            "PROC f\n"
+            "\tsc := -1\n"
+            "\ti1 := 0xffffffff\n"
+            "\tuc := 255\n"
+            "\ti2 := 255\n"
+            "\tl := 0x100000002\n"
+            "\ti4 := 2\n"
+            "\tRETURN i1\n"
             "ENDPROC f\n"));
 }
 

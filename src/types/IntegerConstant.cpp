@@ -125,7 +125,9 @@ bool isZero(const IntegerConstant& value) {
     return asUnsigned(value) == 0;
 }
 
-Type enumUnderlyingType(SignedBits min, SignedBits max) {
+namespace {
+
+Type firstTypeHolding(SignedBits min, SignedBits max) {
     if (min >= INT_MIN && max <= INT_MAX) {
         return signedInteger();
     }
@@ -144,10 +146,25 @@ Type enumUnderlyingType(SignedBits min, SignedBits max) {
     return signedInt128();
 }
 
+} // namespace
+
+Type enumUnderlyingType(SignedBits min, SignedBits max) {
+    if (min < 0) {
+        return firstTypeHolding(min, max);
+    }
+    if (max <= static_cast<SignedBits>(UINT_MAX)) {
+        return unsignedInteger();
+    }
+    if (max <= static_cast<SignedBits>(ULONG_MAX)) {
+        return unsignedLong();
+    }
+    return unsignedInt128();
+}
+
 IntegerConstant nextEnumerator(const IntegerConstant& value) {
     const Bits bits = value.bits + 1;
     const SignedBits v = static_cast<SignedBits>(bits);
-    return fromLiteralBits(bits, enumUnderlyingType(v, v));
+    return fromLiteralBits(bits, firstTypeHolding(v, v));
 }
 
 std::optional<IntegerConstant> foldUnary(UnaryOp op, IntegerConstant operand) {

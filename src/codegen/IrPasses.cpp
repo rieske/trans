@@ -446,6 +446,18 @@ std::optional<Instruction> tryFold(const Instruction& inst,
         }
         return folded(*bits);
     }
+    case Op::Assign: {
+        const auto operand = known.find(inst.arg0);
+        if (operand == known.end()) {
+            return std::nullopt;
+        }
+        const Value* src = findValue(values, inst.arg0);
+        if (!isFoldableInteger(src)) {
+            return std::nullopt;
+        }
+        const bool fromSigned = src->getClassification().gprExtend == type::sysv::GprExtend::Sign;
+        return folded(*evalUnary(Op::Widen, operand->second, src->getSizeInBytes(), fromSigned, destBytes));
+    }
     default:
         return std::nullopt;
     }
@@ -933,21 +945,6 @@ FoldResult foldConstants(Procedure& procedure, IrStringTable& strings) {
                     known[inst.result] = *bits & widthMask(dest->getSizeInBytes());
                     recorded = true;
                 }
-            }
-        } else if (inst.op == Op::Assign && escaped.count(inst.result) == 0) {
-            const auto src = known.find(inst.arg0);
-            const Value* srcVal = findValue(values, inst.arg0);
-            const Value* dest = findValue(values, inst.result);
-            if (src != known.end() && isFoldableInteger(srcVal) && isFoldableInteger(dest)) {
-                unsigned long long bits = src->second;
-                const int srcBytes = srcVal->getSizeInBytes();
-                const int destBytes = dest->getSizeInBytes();
-                if (srcBytes > 0 && srcBytes < destBytes
-                        && srcVal->getClassification().gprExtend == type::sysv::GprExtend::Sign) {
-                    bits = static_cast<unsigned long long>(asSigned(bits, bitWidth(srcBytes)));
-                }
-                known[inst.result] = bits & widthMask(destBytes);
-                recorded = true;
             }
         }
         if (!recorded) {
@@ -1873,10 +1870,7 @@ void reuseAssignConstants(Procedure& procedure, IrStringTable& strings) {
                 const auto found = live.find(key);
                 if (found != live.end() && found->second != inst.result
                         && sameValueKind(values, found->second, inst.result)) {
-                    const int canon = found->second;
-                    const int dup = inst.result;
-                    inst = ir::assign(canon, dup);
-                    alias[dup] = canon;
+                    alias[inst.result] = found->second;
                 } else {
                     live.emplace(key, inst.result);
                 }

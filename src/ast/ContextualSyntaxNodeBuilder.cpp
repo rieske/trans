@@ -556,8 +556,7 @@ ContextualSyntaxNodeBuilder::ContextualSyntaxNodeBuilder(const parser::Grammar& 
     bind(s_enum_spec, { s_enum_kw, s_id_for_enum }, [](AbstractSyntaxTreeBuilderContext& context) {
                 auto tag = context.popTerminal();
                 context.popTerminal(); // enum
-                type::Type underlying = context.environment().lookupEnumTag(tag.value)
-                        .value_or(type::signedInteger());
+                type::Type underlying = context.environment().ensureEnumTag(tag.value);
                 context.pushTypeSpecifier(TypeSpecifier { underlying, tag.value });
             });
 

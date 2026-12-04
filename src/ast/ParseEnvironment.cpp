@@ -231,6 +231,9 @@ ParseEnvironment::ClosedEnum ParseEnvironment::endEnumDefinition(const std::stri
                 Enumerator { std::move(enumerator.first), std::move(enumerator.second) });
     }
     if (!tag.empty()) {
+        if (auto it = enumTags_.find(tag); it != enumTags_.end()) {
+            type::completeEnum(it->second, closed.underlying);
+        }
         enumTags_.insert_or_assign(tag, closed.underlying);
     }
     return closed;
@@ -244,6 +247,15 @@ std::optional<type::Type> ParseEnvironment::lookupEnumTag(const std::string& tag
         }
     }
     return std::nullopt;
+}
+
+type::Type ParseEnvironment::ensureEnumTag(const std::string& tag) {
+    if (auto found = lookupEnumTag(tag)) {
+        return *found;
+    }
+    type::Type incomplete = type::incompleteEnum();
+    enumTags_.emplace(tag, incomplete);
+    return incomplete;
 }
 
 // Token-class hide for a parameter that reuses a typedef spelling. Not an object.

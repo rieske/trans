@@ -75,6 +75,7 @@ public:
     };
     ClosedEnum endEnumDefinition(const std::string& tag = {});
     std::optional<type::Type> lookupEnumTag(const std::string& tag) const;
+    type::Type ensureEnumTag(const std::string& tag);
 
     VlaExpressionTable& vlaExpressions() { return *vlas_; }
     std::shared_ptr<VlaExpressionTable> vlaExpressionsShared() const { return vlas_; }
