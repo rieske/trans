@@ -473,5 +473,38 @@ TEST(Compiler, boolBitFieldIncrementNormalizes) {
     program.runAndExpect("1 1 1");
 }
 
+TEST(Compiler, typeofIncrementDropsQualifiers) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        int main(void) {
+            volatile int a = 0;
+            typeof(a++) b = 0;
+            typeof(--a) c = 0;
+            printf("%d%d", _Generic(&b, int *: 1, volatile int *: 2, default: 0),
+                    _Generic(&c, int *: 1, volatile int *: 2, default: 0));
+            return 0;
+        }
+    )prg"};
+    program.compile();
+    program.runAndExpect("11");
+}
+
+TEST(Compiler, typeofResolvedAfterParsingDropsQualifiers) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        #define K(x) _Generic(&x, int *: 1, volatile int *: 2, default: 0)
+        volatile int arr[2];
+        int main(void) {
+            typeof(0[arr]) a = 0;
+            typeof(a++) b = 0;
+            typeof(--a) c = 0;
+            typeof(a = 1) d = 0;
+            typeof((0, a)) e = 0;
+            printf("%d%d%d%d%d", K(a), K(b), K(c), K(d), K(e));
+            return 0;
+        }
+    )prg"};
+    program.compile();
+    program.runAndExpect("21111");
+}
+
 }
 

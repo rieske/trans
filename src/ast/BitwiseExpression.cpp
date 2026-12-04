@@ -16,8 +16,8 @@ void BitwiseExpression::accept(AbstractSyntaxTreeVisitor& visitor) {
 }
 
 std::optional<type::Type> BitwiseExpression::typeAtParseTime(const ParseEnvironment& environment) const {
-    auto left = leftOperand->typeAtParseTime(environment);
-    auto right = rightOperand->typeAtParseTime(environment);
+    auto left = leftOperand->valueTypeAtParseTime(environment);
+    auto right = rightOperand->valueTypeAtParseTime(environment);
     if (!left || !right) {
         return std::nullopt;
     }

@@ -19,6 +19,7 @@ public:
     void accept(AbstractSyntaxTreeVisitor& visitor) override;
     ExprKind exprKind() const override { return ExprKind::MemberAccess; }
     std::optional<type::Type> typeAtParseTime(const ParseEnvironment& environment) const override;
+    std::optional<type::Type> valueTypeAtParseTime(const ParseEnvironment& environment) const override;
 
     translation_unit::Context getContext() const override;
     Expression* getBase() const;

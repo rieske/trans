@@ -15,10 +15,19 @@ void ExpressionList::accept(AbstractSyntaxTreeVisitor& visitor) {
 }
 
 std::optional<type::Type> ExpressionList::typeAtParseTime(const ParseEnvironment& environment) const {
+    return resultAtParseTime(environment, &Expression::typeAtParseTime);
+}
+
+std::optional<type::Type> ExpressionList::valueTypeAtParseTime(const ParseEnvironment& environment) const {
+    return resultAtParseTime(environment, &Expression::valueTypeAtParseTime);
+}
+
+std::optional<type::Type> ExpressionList::resultAtParseTime(const ParseEnvironment& environment,
+        ParseTimeQuery rightQuery) const {
     if (!leftOperand->typeAtParseTime(environment)) {
         return std::nullopt;
     }
-    const std::optional<type::Type> right = rightOperand->typeAtParseTime(environment);
+    const std::optional<type::Type> right = (rightOperand.get()->*rightQuery)(environment);
     return right ? type::afterLvalueConversion(*right) : right;
 }
 

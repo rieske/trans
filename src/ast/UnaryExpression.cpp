@@ -17,7 +17,8 @@ void UnaryExpression::accept(AbstractSyntaxTreeVisitor& visitor) {
 }
 
 std::optional<type::Type> UnaryExpression::typeAtParseTime(const ParseEnvironment& environment) const {
-    auto inner = _operand->typeAtParseTime(environment);
+    const bool readsValue = op() != type::UnaryOp::Addr && op() != type::UnaryOp::Deref && op() != type::UnaryOp::Sizeof;
+    auto inner = readsValue ? _operand->valueTypeAtParseTime(environment) : _operand->typeAtParseTime(environment);
     if (!inner) {
         return std::nullopt;
     }

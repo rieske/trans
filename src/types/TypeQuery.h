@@ -216,15 +216,18 @@ std::optional<Type> memberAccessRecordType(const Type& baseType, bool arrow);
 std::optional<Type> memberAccessResult(const Type& baseType, bool arrow,
         const std::string& memberName);
 
+std::optional<Type> memberAccessValueType(const Type& baseType, bool arrow, const std::string& memberName);
+
 // A member's type as accessed through the record: the record's qualifiers are added (C 6.5.2.3).
 Type accessedMemberType(const Type& record, const Type& memberType);
+
+Type memberValueType(const Type& record, const FoundMember& member);
 
 // Integer promotions (C 6.3.1.1): types narrower than int convert to int.
 Type integerPromote(const Type& t);
 
-// A bit-field whose declared type is no wider than int promotes to int when
-// int can hold every value of the field, otherwise to unsigned int. A declared
-// type wider than int is unchanged.
+// A bit-field promotes to int when int can hold every value of the field, to unsigned int
+// when unsigned int can, and otherwise keeps its declared type.
 Type promoteBitField(const BitField& bits, const Type& declared);
 
 // C 6.5.2.2: integer promotions, then float -> double. Other types unchanged.
