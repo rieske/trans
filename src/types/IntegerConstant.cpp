@@ -128,7 +128,7 @@ bool isZero(const IntegerConstant& value) {
 namespace {
 
 Type firstTypeHolding(SignedBits min, SignedBits max) {
-    if (min >= INT_MIN && max <= INT_MAX) {
+    if (fitsInt(min) && fitsInt(max)) {
         return signedInteger();
     }
     if (min >= 0 && max <= static_cast<SignedBits>(UINT_MAX)) {
@@ -147,6 +147,18 @@ Type firstTypeHolding(SignedBits min, SignedBits max) {
 }
 
 } // namespace
+
+SignedBits saturatedSignedValue(const IntegerConstant& value) {
+    const SignedBits v = signedValue(value);
+    if (v < 0 && !signedIntegral(value.type)) {
+        return static_cast<SignedBits>(~Bits(0) >> 1);
+    }
+    return v;
+}
+
+bool fitsInt(SignedBits value) {
+    return value >= INT_MIN && value <= INT_MAX;
+}
 
 Type enumUnderlyingType(SignedBits min, SignedBits max) {
     if (min < 0) {

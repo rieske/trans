@@ -184,6 +184,9 @@ bool ParseEnvironment::addEnumerator(std::string name, type::IntegerConstant val
             || session_.types.containsInCurrentScope(name)) {
         return false;
     }
+    if (type::fitsInt(type::saturatedSignedValue(value))) {
+        value = type::convert(value, type::signedInteger());
+    }
     session_.enums.add(name, value);
     session_.enums.recordInCurrentBody(std::move(name), value);
     return true;
@@ -222,9 +225,7 @@ bool ParseEnvironment::lookupInnermostEnumerator(const std::string& name,
 ParseEnvironment::ClosedEnum ParseEnvironment::endEnumDefinition(const std::string& tag) {
     scanner::ClosedEnumBody body = session_.enums.closeBody();
     ClosedEnum closed;
-    if (body.hasRange) {
-        closed.underlying = type::enumUnderlyingType(body.min, body.max);
-    }
+    closed.underlying = body.underlying;
     closed.enumerators.reserve(body.enumerators.size());
     for (auto& enumerator : body.enumerators) {
         closed.enumerators.push_back(

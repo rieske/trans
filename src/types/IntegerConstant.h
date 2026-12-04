@@ -40,6 +40,8 @@ inline SignedBits signedValue(const IntegerConstant& value) {
     return static_cast<SignedBits>(value.bits);
 }
 
+SignedBits saturatedSignedValue(const IntegerConstant& value);
+bool fitsInt(SignedBits value);
 // As gcc: unsigned unless an enumerator is negative.
 Type enumUnderlyingType(SignedBits min, SignedBits max);
 IntegerConstant nextEnumerator(const IntegerConstant& value);

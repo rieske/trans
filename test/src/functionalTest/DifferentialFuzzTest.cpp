@@ -35,6 +35,8 @@ unsigned gu;
 unsigned long gul;
 typedef enum FE fe_t;
 enum FE { FE1 = 1 };
+enum FW { FW1 = 0x100000007, FW2 = 3u, FW3 = FW2 - 4 > 0 ? 5 : 6 };
+enum FU { FU1 = (unsigned __int128)1 << 127, FU2 = 1 };
 unsigned gz;
 )" + zType + R"( *pz;
 unsigned long restoreBody(void) { gz = 7; *pz = 9; return 0; }
@@ -110,7 +112,7 @@ int main(void) {
         case 0:
             return variable();
         case 1:
-            return std::to_string(between(0, 50));
+            return between(0, 3) ? std::to_string(between(0, 50)) : choose({ "FW1", "FW2", "FW3" });
         case 2:
             return "*pa";
         case 3:
@@ -316,7 +318,8 @@ int main(void) {
             return "((" + type + ")(" + constant(depth + 1) + ") + 0u)";
         }
         case 5:
-            return "sizeof(" + choose({ "char", "short", "int", "long", "long long" }) + ")";
+            return choose({ "FW1", "FW2", "FW3", "(FU2 - 2 > 0)", "sizeof(char)", "sizeof(short)", "sizeof(int)",
+                    "sizeof(long)", "sizeof(long long)" });
         default: {
             const std::string left = constant(depth + 1);
             const std::string op = choose({ "+", "-", "*", "&", "|", "^", "<", "==" });
