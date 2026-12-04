@@ -21,11 +21,11 @@ symbols::LabelEntry* CaseLabel::getLabel(symbols::AnnotationStore& store) const 
     return store.label(this, symbols::LabelSlot::Primary);
 }
 
-void CaseLabel::setCaseValue(long value) {
+void CaseLabel::setCaseValue(const type::IntegerConstant& value) {
     caseValue = value;
 }
 
-long CaseLabel::getCaseValue() const {
+const type::IntegerConstant& CaseLabel::getCaseValue() const {
     return caseValue;
 }
 

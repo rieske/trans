@@ -253,4 +253,58 @@ TEST(Compiler, switchAcceptsEveryIntegerControllingType) {
     program.runAndExpect("63 1");
 }
 
+TEST(Compiler, switchOnLongMatchesCaseValuesWiderThanInt) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        int main(void) {
+            long s = 0;
+            long x = 0;
+            switch (x) { case 0x100000000L: s += 10; break; case 0: s += 1; }
+            unsigned long u = 0x80000000UL;
+            switch (u) { case 0x80000000UL: s += 100; }
+            printf("%ld", s);
+            return 0;
+        }
+    )prg"};
+    program.compile();
+    program.runAndExpect("101");
+}
+
+TEST(Compiler, switchOnInt128MatchesItsCaseValues) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        int main(void) {
+            int n = 0;
+            unsigned __int128 w = (unsigned __int128)1 << 64;
+            switch (w) { case 0: n += 4; break; case (unsigned __int128)1 << 64: n += 2; }
+            printf("%d", n);
+            return 0;
+        }
+    )prg"};
+    program.compile();
+    program.runAndExpect("2");
+}
+
+TEST(Compiler, switchCaseValuesEqualAfterConversionAreDuplicates) {
+    SourceProgram program{R"prg(
+        int main(void) {
+            unsigned u = 0;
+            switch (u) { case 0xFFFFFFFFu: case -1: return 1; }
+            return 0;
+        }
+    )prg"};
+    program.compile();
+    program.assertCompilationErrors("duplicate case value");
+}
+
+TEST(Compiler, switchRejectsAPointerCaseValue) {
+    SourceProgram program{R"prg(
+        int main(void) {
+            int x = 0;
+            switch (x) { case (char *)0: return 1; }
+            return 0;
+        }
+    )prg"};
+    program.compile();
+    program.assertCompilationErrors("case label is not an integer constant expression");
+}
+
 } // namespace

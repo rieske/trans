@@ -25,14 +25,18 @@ void SemanticAnalysisVisitor::visit(ast::JumpStatement& statement) {
 
 void SemanticAnalysisVisitor::visit(ast::SwitchStatement& statement) {
     statement.expression->accept(*this);
-    if (statement.expression->hasAnalyzedValue(annotations())
-            && !type::isIntegral(statement.expression->valueType(annotations()))) {
-        semanticError("switch quantity is not an integer", statement.expression->getContext());
+    type::Type controlType = type::signedInteger();
+    if (statement.expression->hasAnalyzedValue(annotations())) {
+        if (type::isIntegral(statement.expression->valueType(annotations()))) {
+            controlType = applyIntegerPromotion(*statement.expression, symbolTable, annotations());
+        } else {
+            semanticError("switch quantity is not an integer", statement.expression->getContext());
+        }
     }
 
     auto exitLabel = symbolTable.newLabel();
     statement.setExitLabel(annotations(), exitLabel);
-    statement.setCaseTemp(annotations(), symbolTable.createTemporarySymbol(type::signedInteger()));
+    statement.setCaseTemp(annotations(), symbolTable.createTemporarySymbol(controlType));
 
     symbols::LabelEntry* continueLabel = nullptr;
     if (!loopStack.empty()) {
@@ -59,15 +63,16 @@ void SemanticAnalysisVisitor::visit(ast::CaseLabel& statement) {
     }
 
     statement.caseExpression->accept(*this);
-    long value = 0;
-    if (!statement.caseExpression->foldToHostLong(value)) {
-        semanticError("case label is not a constant expression", statement.caseExpression->getContext());
+    type::IntegerConstant value;
+    if (!statement.caseExpression->evaluateConstant(value) || !type::isIntegral(value.type)) {
+        semanticError("case label is not an integer constant expression", statement.caseExpression->getContext());
         statement.statement->accept(*this);
         return;
     }
+    value = type::convert(value, switchStack.back()->getCaseTemp(annotations())->getType());
     statement.setCaseValue(value);
     for (const auto* existing : switchStack.back()->getCases()) {
-        if (existing->getCaseValue() == value) {
+        if (existing->getCaseValue().bits == value.bits) {
             semanticError("duplicate case value", statement.caseExpression->getContext());
             statement.statement->accept(*this);
             return;

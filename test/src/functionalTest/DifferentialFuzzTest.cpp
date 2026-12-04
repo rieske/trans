@@ -212,7 +212,7 @@ int main(void) {
 
     std::string statement(int depth) {
         const std::string indent(static_cast<std::size_t>(2 * depth + 2), ' ');
-        const int kind = between(0, 14);
+        const int kind = between(0, 15);
         if (kind <= 4) {
             const std::string target = lvalue();
             const std::string op = choose({ "=", "+=", "^=", "|=" });
@@ -289,6 +289,19 @@ int main(void) {
                 e = expression(0);
             }
             return indent + "tags = tags * 37 + TAG(+(" + e + ")) * 6 + TAG((typeof(+(" + e + ")))0);\n";
+        }
+        if (kind == 15 && depth < 2) {
+            const std::string type = choose({ "signed char", "unsigned char", "short", "unsigned short", "int",
+                    "unsigned", "long", "unsigned long", "__int128", "unsigned __int128" });
+            const std::string base = constant(0);
+            std::string out = indent + "switch ((" + type + ")((" + base + ") + ((" + expression(0) + ") & 3))) {\n";
+            for (const char* offset : { "0", "1", "2" }) {
+                out += indent + "case (" + base + ") + " + offset + ":\n" + block(depth, 2);
+                if (between(0, 1)) {
+                    out += indent + "  break;\n";
+                }
+            }
+            return out + indent + "default:\n" + block(depth, 2) + indent + "}\n";
         }
         return indent + "ua = " + expression(0) + ";\n";
     }

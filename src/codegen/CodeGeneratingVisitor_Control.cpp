@@ -18,12 +18,11 @@ void CodeGeneratingVisitor::visit(ast::JumpStatement& statement) {
 void CodeGeneratingVisitor::visit(ast::SwitchStatement& statement) {
     statement.expression->accept(*this);
 
-    const int switchResult = id(*statement.expression->getResultSymbol(store_));
+    const int switchResult = convertedResult(*statement.expression);
     const int caseTemp = id(*statement.getCaseTemp(store_));
 
     for (auto* caseLabel : statement.getCases()) {
-        emit(ir::assignConstant(
-                id(std::to_string(caseLabel->getCaseValue())), caseTemp));
+        emitIntegerConstant(caseLabel->getCaseValue(), caseTemp);
         emit(ir::valueCompare(switchResult, caseTemp));
         emit(ir::jump(id(*caseLabel->getLabel(store_)), JumpCondition::IF_EQUAL));
     }
