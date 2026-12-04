@@ -15,9 +15,7 @@ namespace scanner {
 
 struct ClosedEnumBody {
     std::vector<std::pair<std::string, type::IntegerConstant>> enumerators;
-    bool hasRange { false };
-    type::SignedBits min { 0 };
-    type::SignedBits max { 0 };
+    type::Type underlying { type::signedInteger() };
 };
 
 // Enumerators are block-scoped. File-scope (root) stays until the session dies.

@@ -81,7 +81,7 @@ void EnumConstantRegistry::recordInCurrentBody(std::string name, type::IntegerCo
         return;
     }
     OpenEnumBody& body = bodies_.back();
-    const type::SignedBits v = type::signedValue(value);
+    const type::SignedBits v = type::saturatedSignedValue(value);
     if (!body.hasRange) {
         body.hasRange = true;
         body.min = v;
@@ -104,10 +104,16 @@ ClosedEnumBody EnumConstantRegistry::closeBody() {
     }
     OpenEnumBody& body = bodies_.back();
     ClosedEnumBody closed;
+    if (body.hasRange) {
+        closed.underlying = type::enumUnderlyingType(body.min, body.max);
+    }
+    const type::Type constantType =
+            type::fitsInt(body.min) && type::fitsInt(body.max) ? type::signedInteger() : closed.underlying;
+    for (auto& [name, value] : body.enumerators) {
+        value = type::convert(value, constantType);
+        add(name, value);
+    }
     closed.enumerators = std::move(body.enumerators);
-    closed.hasRange = body.hasRange;
-    closed.min = body.min;
-    closed.max = body.max;
     bodies_.pop_back();
     return closed;
 }

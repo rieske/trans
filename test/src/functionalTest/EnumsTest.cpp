@@ -869,4 +869,46 @@ TEST(Compiler, enumTagUsedBeforeItsDefinitionHasTheDefinedType) {
     program.runAndExpect("1 1 1 8 1");
 }
 
+TEST(Compiler, enumerationConstantsAreIntWhileTheirValueFitsInt) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        enum E { EB = 2u, ED = EB - 3 > 0 ? 9 : 4 };
+        int main(void) {
+            printf("%d %d", _Generic(EB, int: 1, unsigned: 2, default: 0), ED);
+            return 0;
+        }
+    )prg"};
+    program.compile();
+    program.runAndExpect("1 4");
+}
+
+TEST(Compiler, enumerationConstantsTakeTheEnumTypeWhenAValueDoesNotFitInt) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        #define T(x) _Generic(x, int: 1, unsigned: 2, long: 3, unsigned long: 4, default: 0)
+        enum L { LA = 0x100000000, LC = 1 };
+        enum M { MA = -0x100000000, MB = 1 };
+        enum U { UA = 0x80000000, UB = 1 };
+        int main(void) {
+            printf("%d%d %d %d %d", T(LA), T(LC), T(MB), T(UB), (int)sizeof(char[LC - 2 > 0 ? 3 : 5]));
+            return 0;
+        }
+    )prg"};
+    program.compile();
+    program.runAndExpect("44 3 2 3");
+}
+
+TEST(Compiler, unsignedInt128EnumeratorAboveTheSignedRangeStaysUnsigned) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        enum U { UA = (unsigned __int128)1 << 127 };
+        enum V { VA = (unsigned __int128)-1, VB = 1 };
+        int main(void) {
+            enum U u = UA;
+            printf("%d %d %d %d", _Generic(UA, unsigned __int128: 1, __int128: 2, default: 3), u > 0,
+                _Generic(VB, unsigned __int128: 1, __int128: 2, default: 3), VA > 0);
+            return 0;
+        }
+    )prg"};
+    program.compile();
+    program.runAndExpect("1 1 1 1");
+}
+
 } // namespace
