@@ -93,12 +93,11 @@ Type integerPromote(const Type& t) {
 }
 
 Type promoteBitField(const BitField& bits, const Type& declared) {
-    if (declared.getSize() > signedInteger().getSize()) {
-        return declared;
-    }
     const int intBits = signedInteger().getSize() * 8;
-    const bool fits = bits.isSigned ? bits.width <= intBits : bits.width < intBits;
-    return fits ? signedInteger() : unsignedInteger();
+    if (bits.isSigned ? bits.width <= intBits : bits.width < intBits) {
+        return signedInteger();
+    }
+    return bits.width <= intBits ? unsignedInteger() : declared;
 }
 
 Type defaultArgPromote(const Type& t) {
@@ -255,7 +254,9 @@ std::optional<Type> memberAccessRecordType(const Type& baseType, bool arrow) {
     return baseType;
 }
 
-std::optional<Type> memberAccessResult(const Type& baseType, bool arrow,
+namespace {
+
+std::optional<std::pair<Type, FoundMember>> accessedMember(const Type& baseType, bool arrow,
         const std::string& memberName) {
     const auto record = memberAccessRecordType(baseType, arrow);
     if (!record) {
@@ -265,11 +266,35 @@ std::optional<Type> memberAccessResult(const Type& baseType, bool arrow,
     if (!found) {
         return std::nullopt;
     }
-    return accessedMemberType(*record, found->type);
+    return std::pair { *record, *found };
+}
+
+} // namespace
+
+std::optional<Type> memberAccessResult(const Type& baseType, bool arrow,
+        const std::string& memberName) {
+    const auto member = accessedMember(baseType, arrow, memberName);
+    if (!member) {
+        return std::nullopt;
+    }
+    return accessedMemberType(member->first, member->second.type);
+}
+
+std::optional<Type> memberAccessValueType(const Type& baseType, bool arrow, const std::string& memberName) {
+    const auto member = accessedMember(baseType, arrow, memberName);
+    if (!member) {
+        return std::nullopt;
+    }
+    return memberValueType(member->first, member->second);
 }
 
 Type accessedMemberType(const Type& record, const Type& memberType) {
     return memberType.withQualifiers(record.topLevelQualifiers());
+}
+
+Type memberValueType(const Type& record, const FoundMember& member) {
+    const Type accessed = accessedMemberType(record, member.type);
+    return member.bitField ? promoteBitField(*member.bitField, accessed) : accessed;
 }
 
 std::optional<Type> conditionalResultType(const Type& trueRaw, const Type& falseRaw) {

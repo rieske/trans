@@ -311,4 +311,37 @@ TEST(Compiler, bitFieldFileScopeInit) {
     program.runAndExpect("1 2");
 }
 
+TEST(Compiler, longBitFieldsPromoteByWidth) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        struct S { long x : 8; unsigned long b : 20; unsigned long z : 32; };
+        int main(void) {
+            struct S s = { -1, 5, 0 };
+            int n = 0;
+            switch (s.x) { case 0xFFFFFFFF: n += 1; }
+            printf("%d %d %d %d %d", (int)sizeof(s.x + 0), s.b - 6 < 0, (int)sizeof(s.z + 0), s.z - 1 > 0, n);
+            return 0;
+        }
+    )prg"};
+    program.compile();
+    program.runAndExpect("4 1 4 1 1");
+}
+
+TEST(Compiler, parseTimeTypesPromoteBitFields) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        #define G(e) _Generic(e, int: 1, unsigned: 2, long: 3, default: 0)
+        #define T(e) G((typeof(e))0)
+        struct S { unsigned c : 5; long x : 8; } s;
+        int main(void) {
+            short v = 2;
+            printf("%d%d%d%d%d%d ", T(+s.c), T(s.c * s.c), T(s.c & s.c), T(s.c << 1), T(v ? s.c : s.c), T(+s.x));
+            printf("%d%d%d%d%d%d ", T(+(s.c = 1)), T(+(++s.c)), T(+(s.c++)), T(+(0, s.c)), T(+_Generic(0, default: s.c)),
+                    T(+({ s.c; })));
+            printf("%d%d", T(s.c = 1) == G(s.c = 1), T(s.c++) == G(s.c++));
+            return 0;
+        }
+    )prg"};
+    program.compile();
+    program.runAndExpect("111111 111111 11");
+}
+
 } // namespace

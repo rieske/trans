@@ -26,6 +26,14 @@ std::optional<type::Type> MemberAccess::typeAtParseTime(const ParseEnvironment& 
     return type::memberAccessResult(*baseType, arrow, memberName);
 }
 
+std::optional<type::Type> MemberAccess::valueTypeAtParseTime(const ParseEnvironment& environment) const {
+    auto baseType = base->typeAtParseTime(environment);
+    if (!baseType) {
+        return std::nullopt;
+    }
+    return type::memberAccessValueType(*baseType, arrow, memberName);
+}
+
 translation_unit::Context MemberAccess::getContext() const {
     return context;
 }

@@ -1,6 +1,7 @@
 #include "SingleOperandExpression.h"
 
 #include "ParseEnvironment.h"
+#include "types/TypeQuery.h"
 
 namespace ast {
 
@@ -10,7 +11,13 @@ SingleOperandExpression::SingleOperandExpression(std::unique_ptr<Expression> _op
 }
 
 std::optional<type::Type> SingleOperandExpression::typeAtParseTime(const ParseEnvironment& environment) const {
-    return _operand->typeAtParseTime(environment);
+    return resultAtParseTime(environment, &Expression::typeAtParseTime);
+}
+
+std::optional<type::Type> SingleOperandExpression::resultAtParseTime(const ParseEnvironment& environment,
+        ParseTimeQuery operandQuery) const {
+    const auto type = (_operand.get()->*operandQuery)(environment);
+    return type ? type::afterLvalueConversion(*type) : type;
 }
 
 void SingleOperandExpression::visitOperand(AbstractSyntaxTreeVisitor& visitor) {

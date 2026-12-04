@@ -23,6 +23,8 @@ public:
     translation_unit::Context getContext() const override;
 
 protected:
+    std::optional<type::Type> resultAtParseTime(const ParseEnvironment& environment, ParseTimeQuery operand) const;
+
     std::unique_ptr<Expression> _operand;
 };
 

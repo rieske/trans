@@ -26,6 +26,7 @@ public:
     void accept(AbstractSyntaxTreeVisitor& visitor) override;
     ExprKind exprKind() const override { return ExprKind::GenericSelection; }
     std::optional<type::Type> typeAtParseTime(const ParseEnvironment& environment) const override;
+    std::optional<type::Type> valueTypeAtParseTime(const ParseEnvironment& environment) const override;
 
     translation_unit::Context getContext() const override;
     bool evaluateConstant(type::IntegerConstant& value) const override;
@@ -38,6 +39,8 @@ public:
     Expression& selectedExpression();
 
 private:
+    std::optional<type::Type> resultAtParseTime(const ParseEnvironment& environment, ParseTimeQuery selected) const;
+
     friend class Expression;
     translation_unit::Context context_;
     std::unique_ptr<Expression> controlling_;

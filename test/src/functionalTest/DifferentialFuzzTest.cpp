@@ -47,6 +47,7 @@ volatile signed char vg2 = 7;
 volatile unsigned short vg3 = 11;
 volatile unsigned vga[4] = { 1, 2, 3, 4 };
 volatile struct { unsigned long a; unsigned short b; unsigned c : 5; } vgr = { 13, 17, 19 };
+struct { long d : 8; unsigned long e : 20; unsigned long f : 32; } gbf = { -3, 1000, 7 };
 volatile unsigned *vq = vga + 2;
 unsigned long gn = 19;
 struct Watched { volatile void *address; unsigned long size; const char *name; };
@@ -87,6 +88,7 @@ int main(void) {
         }
         out += "  printf(\"%lu %u %u \", w0, (unsigned)w1, (unsigned)w2);\n";
         out += "  printf(\"%lu %lu \", tags, (unsigned long)ev);\n";
+        out += "  printf(\"%ld %lu %lu \", (long)gbf.d, (unsigned long)gbf.e, (unsigned long)gbf.f);\n";
         out += "  printf(\"%u %lu %d %u %u %u %u %u %lu %u %d %lu \", vg0, vg1, vg2, vg3, vga[0], vga[1], vga[2],"
                " vga[3], vgr.a, vgr.b, vgr.c, *pn);\n";
         out += "  printf(\"%u %lu %u %u %u %u %lu %lu %lu %lu %u %lu %lu\\n\", ua, ub, la[0], la[1], la[2], la[3],"
@@ -118,7 +120,7 @@ int main(void) {
         case 3:
             return "*pb";
         case 4:
-            return choose({ "ua", "ub", "gu", "gul", "la[1]", "lb[2]", "ev" });
+            return choose({ "ua", "ub", "gu", "gul", "la[1]", "lb[2]", "ev", "gbf.d", "gbf.e", "gbf.f" });
         case 5:
             return volatileObject(depth);
         case 6:
@@ -167,7 +169,7 @@ int main(void) {
         case 2:
             return "*pb";
         case 3:
-            return choose({ "ua", "ub", "gu", "gul", "ev" });
+            return choose({ "ua", "ub", "gu", "gul", "ev", "gbf.d", "gbf.e", "gbf.f" });
         case 4:
             return "la[(" + expression(1) + ") & 3]";
         case 5:
@@ -283,11 +285,7 @@ int main(void) {
                     + "; while (++dk < 3); ub ^= da; }\n";
         }
         if (kind == 14) {
-            // Parse-time typing does not promote bit-fields yet (row 147).
-            std::string e = expression(0);
-            while (e.find("vgr.c") != std::string::npos) {
-                e = expression(0);
-            }
+            const std::string e = expression(0);
             return indent + "tags = tags * 37 + TAG(+(" + e + ")) * 6 + TAG((typeof(+(" + e + ")))0);\n";
         }
         if (kind == 15 && depth < 2) {

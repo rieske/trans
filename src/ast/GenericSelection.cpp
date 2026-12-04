@@ -21,6 +21,15 @@ void GenericSelection::accept(AbstractSyntaxTreeVisitor& visitor) {
 }
 
 std::optional<type::Type> GenericSelection::typeAtParseTime(const ParseEnvironment& environment) const {
+    return resultAtParseTime(environment, &Expression::typeAtParseTime);
+}
+
+std::optional<type::Type> GenericSelection::valueTypeAtParseTime(const ParseEnvironment& environment) const {
+    return resultAtParseTime(environment, &Expression::valueTypeAtParseTime);
+}
+
+std::optional<type::Type> GenericSelection::resultAtParseTime(const ParseEnvironment& environment,
+        ParseTimeQuery selectedQuery) const {
     auto controlling = controlling_->typeAtParseTime(environment);
     if (!controlling) {
         return std::nullopt;
@@ -45,7 +54,7 @@ std::optional<type::Type> GenericSelection::typeAtParseTime(const ParseEnvironme
     if (choice.status != type::GenericSelectionStatus::Ok || !choice.index) {
         return std::nullopt;
     }
-    return associations_[*choice.index].expression->typeAtParseTime(environment);
+    return (associations_[*choice.index].expression.get()->*selectedQuery)(environment);
 }
 
 translation_unit::Context GenericSelection::getContext() const {

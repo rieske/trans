@@ -27,10 +27,19 @@ const Expression* StatementExpression::valueExpression() const {
 }
 
 std::optional<type::Type> StatementExpression::typeAtParseTime(const ParseEnvironment& environment) const {
+    return resultAtParseTime(environment, &Expression::typeAtParseTime);
+}
+
+std::optional<type::Type> StatementExpression::valueTypeAtParseTime(const ParseEnvironment& environment) const {
+    return resultAtParseTime(environment, &Expression::valueTypeAtParseTime);
+}
+
+std::optional<type::Type> StatementExpression::resultAtParseTime(const ParseEnvironment& environment,
+        ParseTimeQuery lastQuery) const {
     ParseEnvironment inner = ParseEnvironment::nestedIn(environment);
     inner.bindBlockDeclarations(*body_);
     if (const auto* last = valueExpression()) {
-        const auto type = last->typeAtParseTime(inner);
+        const auto type = (last->*lastQuery)(inner);
         return type ? type::afterLvalueConversion(*type) : type;
     }
     return type::voidType();

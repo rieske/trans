@@ -16,6 +16,10 @@ public:
     void accept(AbstractSyntaxTreeVisitor& visitor) override;
     ExprKind exprKind() const override { return ExprKind::Assignment; }
     std::optional<type::Type> typeAtParseTime(const ParseEnvironment& environment) const override;
+    std::optional<type::Type> valueTypeAtParseTime(const ParseEnvironment& environment) const override;
+
+private:
+    std::optional<type::Type> resultAtParseTime(const ParseEnvironment& environment, ParseTimeQuery left) const;
 };
 
 } // namespace ast

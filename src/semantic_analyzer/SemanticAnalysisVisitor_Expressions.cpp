@@ -170,10 +170,7 @@ void SemanticAnalysisVisitor::visit(ast::MemberAccess& memberAccess) {
     if (memberType.isArray()) {
         memberAccess.setAggregateAddressResult(annotations(), fieldAddr, memberType);
     } else {
-        const type::Type valueType = found->bitField
-                ? type::promoteBitField(*found->bitField, memberType)
-                : memberType;
-        setLvalueResult(memberAccess, memberType, valueType, symbolTable, annotations());
+        setLvalueResult(memberAccess, memberType, type::memberValueType(*record, *found), symbolTable, annotations());
     }
 }
 
@@ -200,7 +197,7 @@ void SemanticAnalysisVisitor::visit(ast::PostfixExpression& expression) {
     // result. Leaving the operand here makes consumers that read Result see the new value.
     expression.setTypeAndResult(annotations(),
             symbolTable.createTemporarySymbol(type::afterLvalueConversion(operandSymbol.getType())));
-    expression.setType(expression.operandType());
+    expression.setType(type::afterLvalueConversion(expression.operandType()));
 
     checkIncrementOperand(*this, expression.getOperandExpression()->isLval(),
             expression.operandType(), expression.getContext());
@@ -215,7 +212,7 @@ void SemanticAnalysisVisitor::visit(ast::PrefixExpression& expression) {
 
     expression.setTypeAndResult(annotations(), symbolTable.createTemporarySymbol(
             type::afterLvalueConversion(expression.operandSymbol(annotations())->getType())));
-    expression.setType(expression.operandType());
+    expression.setType(type::afterLvalueConversion(expression.operandType()));
 
     checkIncrementOperand(*this, expression.getOperandExpression()->isLval(),
             expression.operandType(), expression.getContext());
@@ -700,7 +697,7 @@ void SemanticAnalysisVisitor::visit(ast::AssignmentExpression& expression) {
                 type::isProductScalar(left)
                         ? symbolTable.createTemporarySymbol(type::afterLvalueConversion(object.getType()))
                         : object);
-        expression.setType(left);
+        expression.setType(type::afterLvalueConversion(left));
         if (op == type::AssignOp::Assign) {
             markAddressOnly(*expression.getLeftOperand(), annotations());
         }
@@ -719,7 +716,7 @@ void SemanticAnalysisVisitor::visit(ast::ExpressionList& expression) {
     ast::Expression* right = expression.getRightOperand();
     if (!right->isVoidValue() && !right->isArrayObjectType()
             && !right->holdsAggregateAddress() && !right->holdsFunctionDesignator()) {
-        expression.setType(right->expressionType());
+        expression.setType(type::afterLvalueConversion(right->expressionType()));
     }
 }
 

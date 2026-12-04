@@ -22,8 +22,8 @@ std::optional<type::Type> ConditionalExpression::typeAtParseTime(const ParseEnvi
     if (!condition->typeAtParseTime(environment)) {
         return std::nullopt;
     }
-    auto trueType = trueExpression->typeAtParseTime(environment);
-    auto falseType = falseExpression->typeAtParseTime(environment);
+    auto trueType = trueExpression->valueTypeAtParseTime(environment);
+    auto falseType = falseExpression->valueTypeAtParseTime(environment);
     if (!trueType || !falseType) {
         return std::nullopt;
     }

@@ -77,6 +77,11 @@ public:
     // Parse-time typeof. Identifiers consult the environment; other productions
     // use their operands. nullopt means the operand has no type yet.
     virtual std::optional<type::Type> typeAtParseTime(const ParseEnvironment& environment) const = 0;
+    // Type of the value an operator reads; differs only for a promoted bit-field.
+    virtual std::optional<type::Type> valueTypeAtParseTime(const ParseEnvironment& environment) const {
+        return typeAtParseTime(environment);
+    }
+    using ParseTimeQuery = std::optional<type::Type> (Expression::*)(const ParseEnvironment&) const;
 
     void setType(const type::Type& type);
     // C type of the expression (sizeof / isArray / isStructure).

@@ -18,7 +18,16 @@ void AssignmentExpression::accept(AbstractSyntaxTreeVisitor& visitor) {
 }
 
 std::optional<type::Type> AssignmentExpression::typeAtParseTime(const ParseEnvironment& environment) const {
-    auto left = leftOperand->typeAtParseTime(environment);
+    return resultAtParseTime(environment, &Expression::typeAtParseTime);
+}
+
+std::optional<type::Type> AssignmentExpression::valueTypeAtParseTime(const ParseEnvironment& environment) const {
+    return resultAtParseTime(environment, &Expression::valueTypeAtParseTime);
+}
+
+std::optional<type::Type> AssignmentExpression::resultAtParseTime(const ParseEnvironment& environment,
+        ParseTimeQuery leftQuery) const {
+    auto left = (leftOperand.get()->*leftQuery)(environment);
     if (!left || !rightOperand->typeAtParseTime(environment)) {
         return std::nullopt;
     }
