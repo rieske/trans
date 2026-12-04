@@ -19,14 +19,14 @@ public:
     void setLabel(symbols::AnnotationStore& store, symbols::LabelEntry label);
     symbols::LabelEntry* getLabel(symbols::AnnotationStore& store) const;
 
-    void setCaseValue(long value);
-    long getCaseValue() const;
+    void setCaseValue(const type::IntegerConstant& value);
+    const type::IntegerConstant& getCaseValue() const;
 
     std::unique_ptr<Expression> caseExpression;
     std::unique_ptr<Statement> statement;
 
 private:
-    long caseValue { 0 };
+    type::IntegerConstant caseValue;
 };
 
 } // namespace ast
