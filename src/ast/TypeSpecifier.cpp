@@ -5,6 +5,7 @@
 #include "Expression.h"
 #include "ParseEnvironment.h"
 #include "VlaExpressionTable.h"
+#include "types/TypeIce.h"
 
 #include <limits>
 #include <stdexcept>
@@ -71,6 +72,16 @@ void TypeSpecifier::deferAbstractDeclarator(std::unique_ptr<Declarator> declarat
 }
 
 void TypeSpecifier::resolveTypeof(AbstractSyntaxTreeVisitor& visitor) {
+    if (parseTypedOperand_) {
+        parseTypedOperand_->accept(visitor);
+        if (parseTypedOperand_->hasExpressionType()
+                && !parseTypedOperand_->expressionType().sameQualifiedType(*operandTypeAtParseTime_)) {
+            type::ice(("typeof operand has type " + operandTypeAtParseTime_->to_string()
+                    + " at parse time but " + parseTypedOperand_->expressionType().to_string()
+                    + " in semantic analysis").c_str());
+        }
+        parseTypedOperand_.reset();
+    }
     if (typeofOperand_) {
         typeofOperand_->accept(visitor);
         if (typeofOperand_->hasExpressionType()) {
@@ -85,13 +96,25 @@ bool TypeSpecifier::needsSemanticResolve() const {
     return typeofOperand_ != nullptr || !type;
 }
 
+void TypeSpecifier::dropTypedOperand() {
+    parseTypedOperand_.reset();
+}
+
+void TypeSpecifier::takeTypedOperand(TypeSpecifier& other) {
+    parseTypedOperand_ = std::move(other.parseTypedOperand_);
+    operandTypeAtParseTime_ = std::move(other.operandTypeAtParseTime_);
+}
+
 bool TypeSpecifier::resolveTypeofAtParseTime(const ParseEnvironment& environment) {
     auto parsed = typeAtParseTime(environment);
     if (!parsed) {
         return false;
     }
     type = std::move(*parsed);
-    typeofOperand_.reset();
+    if (typeofOperand_) {
+        operandTypeAtParseTime_ = environment.typeOf(*typeofOperand_);
+        parseTypedOperand_ = std::move(typeofOperand_);
+    }
     deferredDeclarator_.reset();
     return true;
 }

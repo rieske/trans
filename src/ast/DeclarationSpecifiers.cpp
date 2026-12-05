@@ -285,16 +285,19 @@ bool DeclarationSpecifiers::isUntaggedRecordBody() const {
                     || type::isTentativeRecord(typeSpecifier.getType()));
 }
 
-TypeSpecifier DeclarationSpecifiers::toTypeSpecifier() const {
+TypeSpecifier DeclarationSpecifiers::toTypeSpecifier() {
     if (typeSpecifiers.empty()) {
         throw std::invalid_argument { "toTypeSpecifier with no type specifier" };
     }
-    const TypeSpecifier& front = typeSpecifiers.front();
+    TypeSpecifier& front = typeSpecifiers.front();
     const bool single = typeSpecifiers.size() == 1;
     std::string name = single ? front.getName() : std::string {};
     TypeSpecifier merged { getResolvedType(), std::move(name),
             single ? front.getContext() : translation_unit::Context { "", 0 },
             single && front.definesRecord() };
+    if (single) {
+        merged.takeTypedOperand(front);
+    }
     const auto defining = std::find_if(typeSpecifiers.begin(), typeSpecifiers.end(),
             [](const TypeSpecifier& s) { return !s.enumerators().empty(); });
     if (defining != typeSpecifiers.end()) {

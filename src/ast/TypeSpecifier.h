@@ -43,6 +43,8 @@ public:
 
     void deferAbstractDeclarator(std::unique_ptr<Declarator> declarator);
     void resolveTypeof(AbstractSyntaxTreeVisitor& visitor);
+    void dropTypedOperand();
+    void takeTypedOperand(TypeSpecifier& other);
     bool resolveTypeofAtParseTime(const ParseEnvironment& environment);
     std::optional<type::Type> typeAtParseTime(const ParseEnvironment& environment) const;
     bool needsSemanticResolve() const;
@@ -56,6 +58,8 @@ private:
     translation_unit::Context context_ { "", 0 };
     std::optional<type::Type> type;
     std::unique_ptr<Expression> typeofOperand_;
+    std::unique_ptr<Expression> parseTypedOperand_;
+    std::optional<type::Type> operandTypeAtParseTime_;
     std::unique_ptr<Declarator> deferredDeclarator_;
     bool definesRecord_ { false };
     std::vector<Enumerator> enumerators_;

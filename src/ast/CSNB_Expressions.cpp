@@ -166,11 +166,9 @@ void typeofExpression(AbstractSyntaxTreeBuilderContext& context) {
     auto expr = context.popExpression();
     context.popTerminal(); // (
     auto typeofKw = context.popTerminal();
-    if (auto parsed = context.environment().typeOf(*expr)) {
-        context.pushTypeSpecifier(TypeSpecifier { *parsed, "", typeofKw.context });
-        return;
-    }
-    context.pushTypeSpecifier(TypeSpecifier { std::move(expr), typeofKw.context });
+    TypeSpecifier typeSpec { std::move(expr), typeofKw.context };
+    typeSpec.resolveTypeofAtParseTime(context.environment());
+    context.pushTypeSpecifier(std::move(typeSpec));
 }
 
 void genericAssociationTyped(AbstractSyntaxTreeBuilderContext& context) {

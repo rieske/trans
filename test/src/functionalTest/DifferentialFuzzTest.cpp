@@ -183,6 +183,36 @@ int main(void) {
         }
     }
 
+    std::string unpromotedOperand() {
+        std::string object;
+        switch (between(0, 3)) {
+        case 0:
+            object = variable();
+            break;
+        case 1:
+            object = choose({ "*pa", "*pb", "ua", "ub", "gu", "gul", "ev", "vg0", "vg1", "vg2", "vg3", "vgr.a",
+                    "vgr.b", "*vq" });
+            break;
+        case 2:
+            object = "la[(" + expression(1) + ") & 3]";
+            break;
+        default:
+            object = "vga[(" + expression(1) + ") & 3]";
+        }
+        switch (between(0, 4)) {
+        case 0:
+            return object;
+        case 1:
+            return "(" + object + " = " + expression(1) + ")";
+        case 2:
+            return object + "++";
+        case 3:
+            return "--" + object;
+        default:
+            return "(" + expression(1) + ", " + object + ")";
+        }
+    }
+
     std::string restoredWrite() {
         const std::string target = choose({ "gz", "z", "*pz" });
         switch (between(0, 2)) {
@@ -285,8 +315,8 @@ int main(void) {
                     + "; while (++dk < 3); ub ^= da; }\n";
         }
         if (kind == 14) {
-            const std::string e = expression(0);
-            return indent + "tags = tags * 37 + TAG(+(" + e + ")) * 6 + TAG((typeof(+(" + e + ")))0);\n";
+            const std::string e = between(0, 1) ? "+(" + expression(0) + ")" : unpromotedOperand();
+            return indent + "tags = tags * 37 + TAG(" + e + ") * 6 + TAG((typeof(" + e + "))0);\n";
         }
         if (kind == 15 && depth < 2) {
             const std::string type = choose({ "signed char", "unsigned char", "short", "unsigned short", "int",

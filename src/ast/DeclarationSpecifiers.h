@@ -44,7 +44,7 @@ public:
     bool isUntaggedRecordBody() const;
     // type_name form: identity when a single unqualified spec, otherwise the
     // resolved type with that spec's name (empty when several specs combine).
-    TypeSpecifier toTypeSpecifier() const;
+    TypeSpecifier toTypeSpecifier();
 
 private:
     DeclarationSpecifiers() :
