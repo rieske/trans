@@ -360,6 +360,10 @@ void SemanticAnalysisVisitor::visit(ast::FunctionDeclarator& declarator) {
 }
 
 void SemanticAnalysisVisitor::visit(ast::FormalArgument& argument) {
+    // ponytail: Sema has no prototype scope (row 168), so a parameter's typeof operand is not checked; give Sema one and delete this loop.
+    for (auto& specifier : argument.getSpecifiers().getTypeSpecifiers()) {
+        specifier.dropTypedOperand();
+    }
     analyzeSpecifiers(argument.getSpecifiers(), *this);
     if (!argument.getSpecifiers().getFunctionSpecifiers().empty()) {
         semanticError("function specifier may not appear in a parameter declaration",

@@ -753,6 +753,99 @@ INSTANTIATE_TEST_SUITE_P(Compiler, SemanticErrorCatalog, testing::Values(
         "cannot determine type of typeof operand",
     },
     SemanticErrorCase{
+        "typeofOperandFloatingModulo",
+        R"prg(
+            int main(void) {
+                typeof(1.0 % 2.0) x = 0;
+                return (int)x;
+            }
+        )prg",
+        "invalid operands to % (integer type required)",
+    },
+    SemanticErrorCase{
+        "typeofOperandStructComparisonAtFileScope",
+        R"prg(
+            struct S { int a; } s;
+            typeof(s < s) x;
+            int main(void) { return x; }
+        )prg",
+        "invalid operands to relational operator",
+    },
+    SemanticErrorCase{
+        "typeofOperandStructLogicalAnd",
+        R"prg(
+            struct S { int a; } s;
+            int main(void) {
+                typeof(s && 1) x = 0;
+                return x;
+            }
+        )prg",
+        "used a non-scalar value where a scalar is required",
+    },
+    SemanticErrorCase{
+        "typeofOperandFloatingSubscript",
+        R"prg(
+            int arr[3];
+            double d;
+            int main(void) {
+                typeof(arr[d]) x = 0;
+                return x;
+            }
+        )prg",
+        "invalid type for operator[]",
+    },
+    SemanticErrorCase{
+        "typeofOperandBitFieldAddress",
+        R"prg(
+            struct B { unsigned c : 3; } b;
+            int main(void) {
+                typeof(&b.c) p = 0;
+                return p != 0;
+            }
+        )prg",
+        "cannot take address of bit-field",
+    },
+    SemanticErrorCase{
+        "typeofOperandBitFieldSizeof",
+        R"prg(
+            struct B { unsigned c : 3; } b;
+            int main(void) {
+                typeof(sizeof b.c) n = 0;
+                return (int)n;
+            }
+        )prg",
+        "invalid application of sizeof to a bit-field",
+    },
+    SemanticErrorCase{
+        "typeofOperandInCast",
+        R"prg(
+            int main(void) {
+                return (int)(typeof(1.0 % 2.0))0;
+            }
+        )prg",
+        "invalid operands to % (integer type required)",
+    },
+    SemanticErrorCase{
+        "typeofOperandInSizeofTypeNameWithDeclarator",
+        R"prg(
+            struct S { int a; } s;
+            int main(void) {
+                return (int)sizeof(typeof(s < s) *);
+            }
+        )prg",
+        "invalid operands to relational operator",
+    },
+    SemanticErrorCase{
+        "typeofOperandInGenericAssociation",
+        R"prg(
+            struct S { int a; } s;
+            int main(void) {
+                return _Generic(0, typeof(s && 1): 1, default: 0);
+            }
+        )prg",
+        "used a non-scalar value where a scalar is required",
+    },
+    SemanticErrorCase{
         "genericMatchingArmUndeclared",
         R"prg(
             int main() {
