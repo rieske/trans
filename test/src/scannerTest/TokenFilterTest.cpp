@@ -407,7 +407,8 @@ TEST(TokenFilter, packedAttributeAfterStructIsLatePacked) {
         EXPECT_NE(t.lexeme, "packed");
     }
     EXPECT_TRUE(sawStruct);
-    EXPECT_TRUE(session.recordPacked.takeLatePacked());
+    session.recordPacked.begin();
+    EXPECT_TRUE(session.recordPacked.consume());
     EXPECT_FALSE(session.transparentUnion.consume());
 }
 
@@ -421,7 +422,8 @@ TEST(TokenFilter, packedDunderSpellingIsLatePacked) {
     TokenFilter filter { [&scanner]() { return scanner.nextToken(); }, true, &session };
     while (filter.nextToken().cls != scanner::TokenClass::End) {
     }
-    EXPECT_TRUE(session.recordPacked.takeLatePacked());
+    session.recordPacked.begin();
+    EXPECT_TRUE(session.recordPacked.consume());
 }
 
 TEST(TokenFilter, asmSkipDoesNotCollectPacked) {
@@ -433,7 +435,17 @@ TEST(TokenFilter, asmSkipDoesNotCollectPacked) {
     TokenFilter filter { [&scanner]() { return scanner.nextToken(); }, true, &session };
     while (filter.nextToken().cls != scanner::TokenClass::End) {
     }
-    EXPECT_FALSE(session.recordPacked.takeLatePacked());
+    session.recordPacked.begin();
+    EXPECT_FALSE(session.recordPacked.consume());
+}
+
+TEST(RecordPacked, packedAfterACompletedRecordIsNotARecordAttribute) {
+    RecordPacked packed;
+    packed.begin();
+    packed.consume();
+    packed.notePacked();
+    packed.begin();
+    EXPECT_FALSE(packed.consume());
 }
 
 } // namespace

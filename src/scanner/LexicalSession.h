@@ -15,7 +15,7 @@ namespace scanner {
 // Packed is a per-record-frame flag. Attributes are skipped as lookahead, so:
 // after a struct/union token -> late_ (begin() inherits it);
 // after '}' -> the open frame (spec has not reduced yet);
-// after consume() -> late_ again (PE applyPacked).
+// after consume() -> a declarator's attribute, ignored as gcc does.
 // A prefix attribute is dropped.
 struct RecordPacked {
     void noteStructOrUnionToken() { afterStructOrUnion_ = true; }
@@ -28,9 +28,9 @@ struct RecordPacked {
     }
 
     void notePacked() {
-        if (afterStructOrUnion_ || justCompleted_) {
+        if (afterStructOrUnion_) {
             late_ = true;
-        } else if (!stack_.empty()) {
+        } else if (!justCompleted_ && !stack_.empty()) {
             stack_.top() = true;
         }
     }
@@ -48,12 +48,6 @@ struct RecordPacked {
         }
         justCompleted_ = false;
         afterStructOrUnion_ = false;
-    }
-
-    bool takeLatePacked() {
-        const bool value = late_;
-        late_ = false;
-        return value;
     }
 
 private:

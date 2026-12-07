@@ -78,6 +78,7 @@ int main(void) {
         }
         const std::string n = "(" + constant(0) + ") % 13u + 1u";
         out += "  { char kd[" + n + "]; printf(\"%lu %lu \", (unsigned long)sizeof kd, (unsigned long)(" + n + ")); }\n";
+        out += packedRecord();
         const int statementCount = between(10, 30);
         for (int i = 0; i < statementCount; ++i) {
             out += statement(0);
@@ -332,6 +333,37 @@ int main(void) {
             return out + indent + "default:\n" + block(depth, 2) + indent + "}\n";
         }
         return indent + "ua = " + expression(0) + ";\n";
+    }
+
+    std::string packedRecord() {
+        const int memberCount = between(2, 4);
+        std::string members;
+        std::string stores;
+        std::string format;
+        std::string values;
+        for (int i = 0; i < memberCount; ++i) {
+            const std::string type = choose({ "char", "short", "int", "long", "unsigned char", "unsigned short",
+                    "unsigned", "unsigned long" });
+            const std::string member = "pr.m" + std::to_string(i);
+            members += type + " m" + std::to_string(i) + "; ";
+            stores += member + " = (" + type + ")opq(" + std::to_string(between(0, 100000)) + "); ";
+            format += " %ld";
+            values += ", (long)" + member;
+        }
+        const std::string body = "{ " + members + "}";
+        const std::string packed = "__attribute__((packed))";
+        const std::string declarations[] = {
+            "struct PR " + body + " pr;",
+            "struct " + packed + " PR " + body + " pr;",
+            "struct PR " + body + " " + packed + " pr;",
+            "struct PR " + body + " pr " + packed + ";",
+            "typedef struct PR " + body + " PT " + packed + "; PT pr;",
+            "typedef struct PR " + body + " " + packed + " PT; PT pr;",
+        };
+        const std::string& declaration = declarations[between(0, 5)];
+        return "  { " + declaration + " " + stores + "printf(\"%lu %lu" + format
+                + " \", (unsigned long)sizeof(struct PR), (unsigned long)__builtin_offsetof(struct PR, m"
+                + std::to_string(memberCount - 1) + ")" + values + "); }\n";
     }
 
     std::string constant(int depth) {

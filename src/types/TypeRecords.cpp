@@ -91,18 +91,6 @@ bool Type::isPacked() const {
     return b && b->packed;
 }
 
-void Type::applyPacked() {
-    auto* b = body();
-    if (!b || b->packed) {
-        return;
-    }
-    if (!b->complete) {
-        b->packed = true;
-        return;
-    }
-    relayoutFromMemberSpecs(*this, memberSpecs(*this), true);
-}
-
 std::vector<MemberSpec> memberSpecs(const Type& record) {
     std::vector<MemberSpec> specs;
     if (!record.isRecord()) {
@@ -120,7 +108,8 @@ std::vector<MemberSpec> memberSpecs(const Type& record) {
     return specs;
 }
 
-const char* relayoutFromMemberSpecs(Type& record, const std::vector<MemberSpec>& specs, bool packed) {
+const char* relayoutFromMemberSpecs(Type& record, const std::vector<MemberSpec>& specs) {
+    const bool packed = record.isPacked();
     const bool transparent = record.isTransparentUnion();
     const char* error = record.isUnion()
             ? completeUnion(record, specs, packed)
@@ -129,10 +118,6 @@ const char* relayoutFromMemberSpecs(Type& record, const std::vector<MemberSpec>&
         record.markTransparentUnion();
     }
     return error;
-}
-
-const char* relayoutFromMemberSpecs(Type& record, const std::vector<MemberSpec>& specs) {
-    return relayoutFromMemberSpecs(record, specs, record.isPacked());
 }
 
 bool Type::isAggregate() const {
