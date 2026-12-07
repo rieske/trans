@@ -27,6 +27,7 @@ private:
     static void loopJumpStatement(AbstractSyntaxTreeBuilderContext& context);
 
     std::vector<Creator> creators_;
+    std::vector<int> specifierSymbols_;
 
     const parser::Grammar* grammar;
 };

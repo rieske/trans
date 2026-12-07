@@ -47,6 +47,10 @@ public:
     diag::Sink& sink() const;
     void error(const translation_unit::Context& where, std::string message);
     void fail() { failed_ = true; }
+    // Holds until the declaration being parsed turns out not to be bare.
+    void deferError(const translation_unit::Context& where, std::string message);
+    void dropDeferredError() { deferredError_.reset(); }
+    void reportDeferredError();
     bool failed() const { return failed_; }
 
     void pushTerminal(TerminalSymbol terminal);
@@ -209,6 +213,7 @@ private:
     ParseEnvironment environment_;
     diag::Sink* sink_ { nullptr };
     bool failed_ { false };
+    std::optional<std::pair<translation_unit::Context, std::string>> deferredError_;
 };
 
 }

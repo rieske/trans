@@ -510,3 +510,100 @@ TEST(LexicalSession, extraCloseBraceKeepsRoot) {
     session.closeBrace();
     EXPECT_TRUE(session.isEnumerator("A"));
 }
+
+TEST(TagTable, innerScopeHidesOuterTagUntilItEnds) {
+    TagTable tags;
+    tags.declare("S", { TagKind::Struct, type::incompleteRecord() });
+    tags.enterScope();
+    ASSERT_NE(tags.lookup("S"), nullptr);
+    EXPECT_EQ(tags.lookupInCurrentScope("S"), nullptr);
+    tags.declare("S", { TagKind::Union, type::incompleteRecord(true) });
+    EXPECT_EQ(tags.lookup("S")->kind, TagKind::Union);
+    tags.leaveScope();
+    EXPECT_EQ(tags.lookup("S")->kind, TagKind::Struct);
+    EXPECT_EQ(tags.lookup("missing"), nullptr);
+}
+
+TEST(TagTable, extraLeaveScopeKeepsFileScopeTags) {
+    TagTable tags;
+    tags.declare("S", { TagKind::Struct, type::incompleteRecord() });
+    tags.leaveScope();
+    EXPECT_NE(tags.lookupInCurrentScope("S"), nullptr);
+}
+
+TEST(TagTable, prototypeSeesEnclosingTagsAndDeclaresItsOwn) {
+    TagTable tags;
+    tags.declare("S", { TagKind::Struct, type::incompleteRecord() });
+    tags.enterPrototype();
+    EXPECT_NE(tags.lookup("S"), nullptr);
+    EXPECT_EQ(tags.lookupInCurrentScope("S"), nullptr);
+    tags.declare("T", { TagKind::Struct, type::incompleteRecord() });
+    tags.leavePrototype(false);
+    EXPECT_EQ(tags.lookup("T"), nullptr);
+}
+
+TEST(TagTable, functionPrototypeTagsMoveIntoTheNextBlock) {
+    TagTable tags;
+    tags.enterPrototype();
+    tags.declare("T", { TagKind::Struct, type::incompleteRecord() });
+    tags.leavePrototype(true);
+    EXPECT_EQ(tags.lookup("T"), nullptr);
+    tags.enterScope();
+    EXPECT_NE(tags.lookupInCurrentScope("T"), nullptr);
+    tags.leaveScope();
+    EXPECT_EQ(tags.lookup("T"), nullptr);
+    tags.enterScope();
+    EXPECT_EQ(tags.lookup("T"), nullptr);
+}
+
+TEST(TagTable, clearPendingDropsFunctionPrototypeTags) {
+    TagTable tags;
+    tags.enterPrototype();
+    tags.declare("T", { TagKind::Struct, type::incompleteRecord() });
+    tags.leavePrototype(true);
+    tags.clearPending();
+    tags.enterScope();
+    EXPECT_EQ(tags.lookup("T"), nullptr);
+}
+
+TEST(TagTable, nestedPrototypeTagsDoNotReachTheBody) {
+    TagTable tags;
+    tags.enterPrototype();
+    tags.enterPrototype();
+    tags.declare("T", { TagKind::Struct, type::incompleteRecord() });
+    tags.leavePrototype(true);
+    EXPECT_EQ(tags.lookup("T"), nullptr);
+    tags.declare("U", { TagKind::Struct, type::incompleteRecord() });
+    tags.leavePrototype(true);
+    tags.enterScope();
+    EXPECT_EQ(tags.lookup("T"), nullptr);
+    EXPECT_NE(tags.lookupInCurrentScope("U"), nullptr);
+}
+
+TEST(LexicalSession, blockBraceScopesTagsRecordAndEnumBracesDoNot) {
+    LexicalSession session;
+    session.openBrace(BraceFrame::Block);
+    session.tags.declare("S", { TagKind::Struct, type::incompleteRecord() });
+    session.openBrace(BraceFrame::Record);
+    session.tags.declare("I", { TagKind::Struct, type::incompleteRecord() });
+    session.closeBrace();
+    session.openBrace(BraceFrame::EnumBody);
+    session.tags.declare("E", { TagKind::Enum, type::incompleteEnum() });
+    session.closeBrace();
+    EXPECT_NE(session.tags.lookupInCurrentScope("I"), nullptr);
+    EXPECT_NE(session.tags.lookupInCurrentScope("E"), nullptr);
+    session.closeBrace();
+    EXPECT_EQ(session.tags.lookup("S"), nullptr);
+    EXPECT_EQ(session.tags.lookup("I"), nullptr);
+    EXPECT_EQ(session.tags.lookup("E"), nullptr);
+}
+
+TEST(LexicalSession, endDeclaratorsClearsPendingPrototypeTags) {
+    LexicalSession session;
+    session.tags.enterPrototype();
+    session.tags.declare("T", { TagKind::Struct, type::incompleteRecord() });
+    session.tags.leavePrototype(true);
+    session.endDeclarators();
+    session.openBrace(BraceFrame::Block);
+    EXPECT_EQ(session.tags.lookup("T"), nullptr);
+}

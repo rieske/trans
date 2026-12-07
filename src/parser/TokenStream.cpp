@@ -47,7 +47,13 @@ constexpr std::string_view kTypeRestarts[] = {
 
 } // namespace
 
-TokenStream::SpecifierLookahead::Op TokenStream::SpecifierLookahead::consume(const scanner::Token& token) {
+// A `{` after `=`, or after `{` or `,` inside an initializer, is an initializer brace.
+TokenStream::SpecifierLookahead::Op TokenStream::SpecifierLookahead::consume(const scanner::Token& token,
+        bool inInitializer) {
+    const bool afterAssign = afterAssign_;
+    const bool afterBraceOrComma = afterBraceOrComma_;
+    afterAssign_ = token.lexeme == "=";
+    afterBraceOrComma_ = token.lexeme == "{" || token.lexeme == ",";
     if (token.cls == scanner::TokenClass::Lexeme && token.lexeme == "enum") {
         state_ = State::AfterEnum;
         return Op::None;
@@ -58,7 +64,7 @@ TokenStream::SpecifierLookahead::Op TokenStream::SpecifierLookahead::consume(con
         return Op::None;
     }
     if (token.lexeme == "{") {
-        Op op = Op::OpenBlock;
+        Op op = afterAssign || (inInitializer && afterBraceOrComma) ? Op::OpenInitializer : Op::OpenBlock;
         if (state_ == State::AfterEnum || state_ == State::AfterEnumTag) {
             op = Op::OpenEnumBody;
         } else if (state_ == State::AfterRecord || state_ == State::AfterRecordTag) {
@@ -241,9 +247,12 @@ scanner::Token TokenStream::takeRaw() {
 scanner::Token TokenStream::consume() {
     scanner::Token taken = takeCurrent();
     advanceIdContext(taken);
-    switch (specifier_.consume(taken)) {
+    switch (specifier_.consume(taken, session_.inInitializer())) {
     case SpecifierLookahead::Op::OpenBlock:
         session_.openBrace(scanner::BraceFrame::Block);
+        break;
+    case SpecifierLookahead::Op::OpenInitializer:
+        session_.openBrace(scanner::BraceFrame::Initializer);
         break;
     case SpecifierLookahead::Op::OpenRecord:
         session_.openBrace(scanner::BraceFrame::Record);

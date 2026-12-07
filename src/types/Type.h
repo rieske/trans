@@ -305,6 +305,8 @@ Type unionType(const std::vector<std::pair<std::string, Type>>& members = {});
 const char* completeUnion(Type& unionType, const std::vector<MemberSpec>& members,
         bool packed = false);
 std::vector<MemberSpec> memberSpecs(const Type& record);
+// C23 6.7.2.3: the same tag may be defined again with the same content.
+bool sameRecordContent(const Type& record, const Type& other);
 const char* relayoutFromMemberSpecs(Type& record, const std::vector<MemberSpec>& specs);
 
 Type signedCharacter(const std::vector<Qualifier>& qualifiers = {});

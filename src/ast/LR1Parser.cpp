@@ -23,9 +23,10 @@ LR1Parser::LR1Parser(const ParsingTable& parsingTable) :
 namespace {
 
 // Representative terminal from FIRST(<type_spec>) for this product grammar.
-// Pure-reduce states list ISO type keywords in FOLLOW, not extension `id`
-// spellings (__int128). Probing this terminal yields the same Reduce that
-// any type-spec first token would; the real token stays current for retry.
+// States that reduce before a type spec list ISO type keywords in FOLLOW, not
+// extension `id` spellings (__int128), which get no action or a K&R `id` shift.
+// Probing this terminal yields the same Reduce that any type-spec first token
+// would; the real token stays current for retry.
 constexpr const char* kTypeSpecFirstProbe = "int";
 
 void applyShift(std::vector<parse_state>& stack, parse_state next, TokenStream& tokenStream,
@@ -74,7 +75,7 @@ LrFinish runLrParse(const ParsingTable& parsingTable, TokenStream& tokenStream,
                 if (syntaxTreeBuilder.aborted()) {
                     return LrFinish::Complete;
                 }
-            } else if (cell.kind == ParsingTable::kCellEmpty
+            } else if ((cell.kind == ParsingTable::kCellEmpty || cell.kind == ParsingTable::kCellShift)
                     && extensions->isTypeExtensionToken(current)) {
                 const auto probeId = grammar->trySymbolId(kTypeSpecFirstProbe);
                 if (probeId) {

@@ -285,6 +285,11 @@ bool DeclarationSpecifiers::isUntaggedRecordBody() const {
                     || type::isTentativeRecord(typeSpecifier.getType()));
 }
 
+bool DeclarationSpecifiers::isBareTagReference() const {
+    return typeSpecifiers.size() == 1 && typeSpecifiers.front().isTagReference() && typeQualifiers.empty()
+            && storageSpecifiers.empty() && functionSpecifiers.empty();
+}
+
 TypeSpecifier DeclarationSpecifiers::toTypeSpecifier() {
     if (typeSpecifiers.empty()) {
         throw std::invalid_argument { "toTypeSpecifier with no type specifier" };

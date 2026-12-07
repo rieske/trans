@@ -1,6 +1,8 @@
 #include "Type.h"
 #include "TypeQuery.h"
 
+#include <algorithm>
+
 namespace type {
 
 Type::Member::Member(std::string n, Type t, int off, std::optional<BitField> bits) :
@@ -89,6 +91,18 @@ void Type::markTransparentUnion() {
 bool Type::isPacked() const {
     const auto* b = body();
     return b && b->packed;
+}
+
+bool sameRecordContent(const Type& record, const Type& other) {
+    return record.isUnion() == other.isUnion() && record.isPacked() == other.isPacked()
+            && std::ranges::equal(record.getMembers(), other.getMembers(),
+                    [](const Type::Member& a, const Type::Member& b) {
+                        const auto width = [](const Type::Member& m) { return m.bitField ? m.bitField->width : -1; };
+                        return a.name == b.name && width(a) == width(b)
+                                && (a.name.empty() && a.type->isRecord() && b.type->isRecord()
+                                                ? sameRecordContent(*a.type, *b.type)
+                                                : a.type->sameQualifiedType(*b.type));
+                    });
 }
 
 std::vector<MemberSpec> memberSpecs(const Type& record) {

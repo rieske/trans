@@ -50,6 +50,8 @@ public:
     bool needsSemanticResolve() const;
     void refoldConstantArrayBounds(const VlaExpressionTable& exprs);
     bool definesRecord() const;
+    void markTagReference();
+    bool isTagReference() const;
     void setEnumerators(std::vector<Enumerator> enumerators);
     const std::vector<Enumerator>& enumerators() const;
 
@@ -62,6 +64,7 @@ private:
     std::optional<type::Type> operandTypeAtParseTime_;
     std::unique_ptr<Declarator> deferredDeclarator_;
     bool definesRecord_ { false };
+    bool tagReference_ { false };
     std::vector<Enumerator> enumerators_;
 
     void applyDeclarator();

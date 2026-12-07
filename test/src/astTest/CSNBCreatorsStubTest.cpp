@@ -115,7 +115,7 @@ TEST(CSNBCreators, knrStubsReportOnSink) {
 enum class ForInit { None, Expression, Declaration };
 
 std::vector<const char*> forProductionRhs(ForInit init, bool clause, bool increment, const char* end) {
-    std::vector<const char*> rhs { "for", "(" };
+    std::vector<const char*> rhs { "<for_kw>", "(" };
     if (init == ForInit::Expression) {
         rhs.push_back("<exp>");
         rhs.push_back(";");
@@ -222,7 +222,7 @@ void expectStatementCloneBound(const parser::Grammar& grammar,
 void expectIfElseCloneBound(const parser::Grammar& grammar,
         const ast::ContextualSyntaxNodeBuilder& builder, const char* lhs, const char* end) {
     const auto* prod = production(grammar, lhs,
-            { "if", "(", "<exp>", ")", "<matched>", "else", end });
+            { "<if_kw>", "(", "<exp>", ")", "<matched>", "else", end });
     ASSERT_NE(prod, nullptr) << lhs;
     scanner::LexicalSession session;
     ast::AbstractSyntaxTreeBuilderContext context { session };
@@ -262,11 +262,11 @@ TEST(CSNBCreators, matchedUnmatchedStatementClonesAreRegistered) {
     };
     for (const auto& clone : clones) {
         expectStatementCloneBound(grammar, builder, clone.iteration,
-                { "while", "(", "<exp>", ")", clone.end }, 3, false);
+                { "<while_kw>", "(", "<exp>", ")", clone.end }, 3, false);
         expectStatementCloneBound(grammar, builder, clone.iteration,
-                { "do", clone.end, "while", "(", "<exp>", ")", ";" }, 5, false);
+                { "<do_kw>", clone.end, "while", "(", "<exp>", ")", ";" }, 5, false);
         expectStatementCloneBound(grammar, builder, clone.selection,
-                { "switch", "(", "<exp>", ")", clone.end }, 3, true);
+                { "<switch_kw>", "(", "<exp>", ")", clone.end }, 3, true);
         expectStatementCloneBound(grammar, builder, clone.labeled,
                 { "case", "<conditional_exp>", ":", clone.end }, 2, true);
         expectIfElseCloneBound(grammar, builder, clone.selection, clone.end);

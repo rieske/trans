@@ -22,7 +22,7 @@ Grammar streamGrammar() {
     GrammarBuilder builder;
     builder.defineRule("<S>", {
             "id", "typedef_name", "+", "(", "{", "}", ";",
-            "return", "struct", "enum", ".", "*", "const", "int", ":", ",", ")",
+            "return", "struct", "enum", ".", "*", "const", "int", ":", ",", ")", "=",
     });
     return builder.build();
 }
@@ -494,6 +494,69 @@ TEST(TokenStream, taggedEnumBracesDoNotEnterOrLeaveBlock) {
     session.enums.add("A", type::fromHostLong(1));
     ts.nextToken();
     EXPECT_TRUE(session.isEnumerator("A"));
+}
+
+TEST(TokenStream, initializerBracesDoNotScopeTags) {
+    scanner::LexicalSession session;
+    std::vector<scanner::Token> tokens {
+        {"=", "=", {"f", 1}},
+        {"{", "{", {"f", 1}},
+        {"{", "{", {"f", 1}},
+        {"}", "}", {"f", 1}},
+        {"}", "}", {"f", 1}},
+        {";", ";", {"f", 1}},
+    };
+    int i = 0;
+    const Grammar grammar = streamGrammar();
+    TokenStream ts { [&]() { return tokens[i++]; }, session, grammar };
+    ts.nextToken();
+    ts.nextToken();
+    ts.nextToken();
+    session.tags.declare("T", { TagKind::Struct, type::incompleteRecord() });
+    ts.nextToken();
+    ts.nextToken();
+    EXPECT_NE(session.tags.lookupInCurrentScope("T"), nullptr);
+}
+
+TEST(TokenStream, statementExpressionInAnInitializerScopesTags) {
+    scanner::LexicalSession session;
+    std::vector<scanner::Token> tokens {
+        {"=", "=", {"f", 1}},
+        {"{", "{", {"f", 1}},
+        {"(", "(", {"f", 1}},
+        {"{", "{", {"f", 1}},
+        {"}", "}", {"f", 1}},
+        {")", ")", {"f", 1}},
+        {"}", "}", {"f", 1}},
+        {";", ";", {"f", 1}},
+    };
+    int i = 0;
+    const Grammar grammar = streamGrammar();
+    TokenStream ts { [&]() { return tokens[i++]; }, session, grammar };
+    ts.nextToken();
+    ts.nextToken();
+    ts.nextToken();
+    ts.nextToken();
+    session.tags.declare("T", { TagKind::Struct, type::incompleteRecord() });
+    ts.nextToken();
+    EXPECT_EQ(session.tags.lookup("T"), nullptr);
+}
+
+TEST(TokenStream, compoundLiteralBraceDoesNotScopeTags) {
+    scanner::LexicalSession session;
+    std::vector<scanner::Token> tokens {
+        {"{", "{", {"f", 1}},
+        {"}", "}", {"f", 1}},
+        {";", ";", {"f", 1}},
+    };
+    int i = 0;
+    const Grammar grammar = streamGrammar();
+    TokenStream ts { [&]() { return tokens[i++]; }, session, grammar };
+    session.expectInitializerBrace();
+    ts.nextToken();
+    session.tags.declare("T", { TagKind::Struct, type::incompleteRecord() });
+    ts.nextToken();
+    EXPECT_NE(session.tags.lookupInCurrentScope("T"), nullptr);
 }
 
 TEST(TokenStream, consumeMovesCurrentAndAdvances) {
