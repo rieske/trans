@@ -702,19 +702,6 @@ TEST(TypeQuery, unpackedStructPadsCharThenInt) {
     EXPECT_EQ(s.getMembers()[1].offsetBytes, 4);
 }
 
-TEST(TypeQuery, applyPackedRelayoutsCompletedStruct) {
-    auto s = type::structure({
-            { "c", type::signedCharacter() },
-            { "i", type::signedInteger() },
-    });
-    EXPECT_EQ(s.getSize(), 8);
-    s.applyPacked();
-    EXPECT_TRUE(s.isPacked());
-    EXPECT_EQ(s.getSize(), 5);
-    EXPECT_EQ(s.getAlignment(), 1);
-    EXPECT_EQ(s.getMembers()[1].offsetBytes, 1);
-}
-
 TEST(TypeQuery, packedUnionAlignmentIsOne) {
     auto u = type::incompleteRecord();
     type::completeUnion(u, {

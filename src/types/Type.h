@@ -152,8 +152,6 @@ public:
     bool isTransparentUnion() const;
     void markTransparentUnion();
     bool isPacked() const;
-    // Relayout a complete record with alignment 1, or mark an incomplete one.
-    void applyPacked();
     // Array, struct, or union (brace-init / multi-word aggregates).
     bool isAggregate() const;
     // Complete struct or union layout.
@@ -308,7 +306,6 @@ const char* completeUnion(Type& unionType, const std::vector<MemberSpec>& member
         bool packed = false);
 std::vector<MemberSpec> memberSpecs(const Type& record);
 const char* relayoutFromMemberSpecs(Type& record, const std::vector<MemberSpec>& specs);
-const char* relayoutFromMemberSpecs(Type& record, const std::vector<MemberSpec>& specs, bool packed);
 
 Type signedCharacter(const std::vector<Qualifier>& qualifiers = {});
 Type unsignedCharacter(const std::vector<Qualifier>& qualifiers = {});

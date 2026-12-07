@@ -123,13 +123,9 @@ void ParseEnvironment::registerInitializedDeclaration(
         // Soft-return rather than throw; pin via ParseEnvironment unit test.
         if (specs.getTypeSpecifiers().empty()) {
             session_.transparentUnion.discard();
-            (void)session_.recordPacked.takeLatePacked();
             return;
         }
         auto baseType = specs.getResolvedType();
-        if (session_.recordPacked.takeLatePacked()) {
-            baseType.applyPacked();
-        }
         for (const auto& declarator : declarators) {
             type::Type aliased = declarator->getFundamentalType(baseType);
             if (declarator->getDeclarator().arrayConstraintError(aliased)) {
@@ -141,11 +137,6 @@ void ParseEnvironment::registerInitializedDeclaration(
             session_.transparentUnion.discard();
         }
         return;
-    }
-    const bool latePacked = session_.recordPacked.takeLatePacked();
-    if (latePacked && !specs.getTypeSpecifiers().empty()) {
-        type::Type baseType = specs.getResolvedType();
-        baseType.applyPacked();
     }
     session_.transparentUnion.discard();
     for (const auto& declarator : declarators) {
