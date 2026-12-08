@@ -24,6 +24,7 @@ void SemanticAnalysisVisitor::visit(ast::JumpStatement& statement) {
 }
 
 void SemanticAnalysisVisitor::visit(ast::SwitchStatement& statement) {
+    symbolTable.enterBlockScope();
     statement.expression->accept(*this);
     type::Type controlType = type::signedInteger();
     if (statement.expression->hasAnalyzedValue(annotations())) {
@@ -46,10 +47,11 @@ void SemanticAnalysisVisitor::visit(ast::SwitchStatement& statement) {
     loopStack.push_back({ nullptr, continueLabel, statement.getExitLabel(annotations()) });
     switchStack.push_back(&statement);
 
-    statement.body->accept(*this);
+    visitInScope(*statement.body);
 
     switchStack.pop_back();
     loopStack.pop_back();
+    symbolTable.exitBlockScope();
 }
 
 void SemanticAnalysisVisitor::visit(ast::CaseLabel& statement) {
@@ -150,33 +152,33 @@ void SemanticAnalysisVisitor::visit(ast::ExpressionStatement& statement) {
 void SemanticAnalysisVisitor::visit(ast::NullStatement&) {
 }
 
+void SemanticAnalysisVisitor::visitInScope(ast::AbstractSyntaxTreeNode& node) {
+    symbolTable.enterBlockScope();
+    node.accept(*this);
+    symbolTable.exitBlockScope();
+}
+
 void SemanticAnalysisVisitor::visit(ast::IfStatement& statement) {
+    symbolTable.enterBlockScope();
     statement.testExpression->accept(*this);
     requireScalarValue(*statement.testExpression);
-    statement.body->accept(*this);
+    visitInScope(*statement.body);
     if (statement.elseBody) {
-        statement.elseBody->accept(*this);
+        visitInScope(*statement.elseBody);
         statement.setExitLabel(annotations(), symbolTable.newLabel());
     }
     statement.setFalsyLabel(annotations(), symbolTable.newLabel());
+    symbolTable.exitBlockScope();
 }
 
 void SemanticAnalysisVisitor::visit(ast::LoopStatement& loop) {
     const ast::LoopKind kind = loop.header->loopKind();
-    bool declScope = false;
-    switch (kind) {
-    case ast::LoopKind::For:
-        declScope = static_cast<ast::ForLoopHeader*>(loop.header.get())
-                ->initialization.asDeclaration() != nullptr;
-        break;
-    case ast::LoopKind::While:
-    case ast::LoopKind::DoWhile:
-        break;
+    symbolTable.enterBlockScope();
+    if (kind == ast::LoopKind::DoWhile) {
+        visitInScope(*loop.header);
+    } else {
+        loop.header->accept(*this);
     }
-    if (declScope) {
-        symbolTable.enterBlockScope();
-    }
-    loop.header->accept(*this);
     switch (kind) {
     case ast::LoopKind::For:
     case ast::LoopKind::While:
@@ -192,11 +194,9 @@ void SemanticAnalysisVisitor::visit(ast::LoopStatement& loop) {
         break;
     }
     loopStack.push_back({ loop.header->getLoopEntry(annotations()), loop.header->getLoopContinue(annotations()), loop.header->getLoopExit(annotations()) });
-    loop.body->accept(*this);
+    visitInScope(*loop.body);
     loopStack.pop_back();
-    if (declScope) {
-        symbolTable.exitBlockScope();
-    }
+    symbolTable.exitBlockScope();
 }
 
 void SemanticAnalysisVisitor::visit(ast::ForLoopHeader& loopHeader) {

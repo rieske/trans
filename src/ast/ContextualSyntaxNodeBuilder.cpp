@@ -23,12 +23,12 @@ std::vector<Enumerator> specEnumerators(const DeclarationSpecifiers& specs) {
 }
 
 void enterScope(AbstractSyntaxTreeBuilderContext& context) {
-    context.environment().session().enterBlock();
+    context.environment().session().enterStatementScope();
 }
 
 void nextScope(AbstractSyntaxTreeBuilderContext& context) {
     context.environment().session().leaveBlock();
-    context.environment().session().enterBlock();
+    context.environment().session().enterStatementScope();
 }
 
 void enterStatementAndBodyScopes(AbstractSyntaxTreeBuilderContext& context) {

@@ -82,6 +82,7 @@ const int watchedCount = sizeof watched / sizeof *watched;
         out += packedRecord();
         out += semaBoundRecord();
         out += scopedTagBlock(fileTag);
+        out += scopedStatement();
         const int statementCount = between(10, 30);
         for (int i = 0; i < statementCount; ++i) {
             out += statement(0);
@@ -384,6 +385,30 @@ const int watchedCount = sizeof watched / sizeof *watched;
                 + "printf(\"%lu" + inner.format + " \", (unsigned long)sizeof gf" + inner.values + "); }\n"
                 + "  for (struct GF { " + inner.body + "} *gfp = 0; !gfp; gfp = (void *)1) printf(\"%lu \", "
                 + "(unsigned long)sizeof(struct GF { " + body.body + "}));\n";
+    }
+
+    std::string scopedStatement() {
+        const std::string declare = "sizeof(enum { GE = " + std::to_string(between(1, 1000)) + " })";
+        const std::string redeclare = "printf(\"%ld \", (long)(sizeof(enum { GE = " + std::to_string(between(1, 1000)) + " }) + GE));";
+        const std::string use = "printf(\"%ld \", (long)GE);";
+        const std::string statements[] = {
+            "if (" + declare + ") " + use + " else " + use,
+            "if (!GE) ; else printf(\"%ld \", (long)(" + declare + " + GE));",
+            "switch (" + declare + ") { default: " + use + " }",
+            "while (gi++ < 1 && " + declare + ") " + use,
+            "do " + use + " while (printf(\"%ld \", (long)(" + declare + " + GE)) < 0);",
+            "for (gi = 0; gi < 1 && " + declare + "; gi++) " + use,
+            "if (" + std::string(between(0, 1) ? "!" : "") + declare + ") " + redeclare + " else " + redeclare,
+            "if (!GE) gi = " + declare + "; else " + use,
+            "switch (" + declare + ") default: " + redeclare,
+            "for (gi = 0; gi < 1 && " + declare + "; gi++) " + redeclare,
+            "if (sizeof(int (*)(int GE)) == 8) printf(\"%lu \", (unsigned long)sizeof(typeof(GE)));",
+            "if (sizeof(int (*)(int fe_t)) == 8) { fe_t gv = FE1; printf(\"%d \", (int)gv); }",
+            "if (sizeof(struct { void (*f)(struct GQ *); }) + sizeof(struct GQ { char c[" + std::to_string(between(1, 9))
+                    + "]; })) { struct GQ q; printf(\"%lu \", (unsigned long)sizeof q); }",
+        };
+        return "  { long GE = " + std::to_string(between(0, 1000)) + "; int gi = 0; " + statements[between(0, 12)] + " " + use
+                + " }\n";
     }
 
     std::string packedRecord() {

@@ -102,6 +102,12 @@ struct LexicalSession {
         enums.enterScope();
         tags.enterScope();
     }
+    void enterStatementScope() {
+        names.clearPendingParameterShadows();
+        types.clearPending();
+        tags.clearPending();
+        enterBlock();
+    }
     void leaveBlock() {
         names.leaveScope();
         types.leaveScope();

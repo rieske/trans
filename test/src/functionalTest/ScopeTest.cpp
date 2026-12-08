@@ -562,4 +562,73 @@ TEST(Compiler, bareUnionDeclarationHidesAnOuterStructTag) {
     program.runAndExpect("8");
 }
 
+TEST(Compiler, enumeratorsDeclaredInStatementsEndWithTheirScope) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        int main(void) {
+            long X = 5;
+            int n = 0;
+            if (sizeof(enum { X = 1 }) == 4) printf("%d ", (int)X); else printf("%d ", (int)X);
+            if (!X) n = 1; else printf("%d ", (int)(sizeof(enum { X = 2 }) + X));
+            if (sizeof(enum { X = 1 }) == 4) { typeof(X) t = 0; printf("%d ", (int)sizeof t); }
+            switch (sizeof(enum { X = 3 })) { default: printf("%d ", (int)X); }
+            while (n < 1 && sizeof(enum { X = 4 }) == 4) { printf("%d ", (int)X); n++; }
+            n = 0;
+            do printf("%d ", (int)X); while (sizeof(enum { X = 7 }) + X == 11 && n++ < 1);
+            for (n = 0; n < (int)sizeof(enum { X = 8 }) - 3; n++) printf("%d ", (int)X);
+            while (sizeof(enum { Y = 2 }) != 4) n = Y;
+            int Y = 7;
+            printf("%d %d", (int)X, Y);
+            return 0;
+        }
+    )prg"};
+    program.compile();
+    program.runAndExpect("1 6 4 3 4 5 5 8 5 7");
+}
+
+TEST(Compiler, enumeratorsDeclaredInSubstatementsHideTheHeaderAndEndWithTheSubstatement) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        int main(void) {
+            long X = 5;
+            int n = 0;
+            if (sizeof(enum { X = 1 })) printf("%d ", (int)(sizeof(enum { X = 2 }) + X));
+            if (!X) n = sizeof(enum { X = 2 }); else printf("%d ", (int)X);
+            if (!sizeof(enum { X = 1 })) ; else printf("%d ", (int)(sizeof(enum { X = 3 }) + X));
+            switch (sizeof(enum { X = 3 })) default: printf("%d ", (int)(sizeof(enum { X = 9 }) + X));
+            for (n = 0; n < (int)sizeof(enum { X = 8 }) - 3; n++) printf("%d ", (int)(sizeof(enum { X = 9 }) + X));
+            printf("%d", (int)X);
+            return 0;
+        }
+    )prg"};
+    program.compile();
+    program.runAndExpect("6 5 7 13 13 5");
+}
+
+TEST(Compiler, typedefNamedParameterInAStatementHeaderStaysATypeInTheBody) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        typedef int T;
+        int main(void) { int r = 0; if (sizeof(int (*)(int T)) == 8) r = (T)1; printf("%d", r); return 0; }
+    )prg"};
+    program.compile();
+    program.runAndExpect("1");
+}
+
+TEST(Compiler, parameterNamedInAStatementHeaderLeavesTheOuterObjectType) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        int main(void) { long V = 5; if (sizeof(int (*)(int V)) == 8) printf("%d", (int)sizeof(typeof(V))); return 0; }
+    )prg"};
+    program.compile();
+    program.runAndExpect("8");
+}
+
+TEST(Compiler, tagNamedInAMemberPrototypeInAStatementHeaderStaysOutOfTheBody) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        int main(void) {
+            if (sizeof(struct { void (*f)(struct T *); }) + sizeof(struct T { char c[3]; }) == 11) { struct T x; printf("%d", (int)sizeof x); }
+            return 0;
+        }
+    )prg"};
+    program.compile();
+    program.runAndExpect("3");
+}
+
 } // namespace
