@@ -13,7 +13,7 @@ ParseEnvironment::ParseEnvironment(scanner::LexicalSession& session) :
 
 ParseEnvironment::ParseEnvironment(scanner::LexicalSession& session, const ParseEnvironment& parent) :
         session_ { session },
-        tagParent_ { &parent },
+        parent_ { &parent },
         gnuExtensions_ { parent.gnuExtensions_ },
         vlas_ { parent.vlas_ } {
 }
@@ -22,16 +22,43 @@ ParseEnvironment ParseEnvironment::nestedIn(const ParseEnvironment& enclosing) {
     return ParseEnvironment { enclosing.session_, enclosing };
 }
 
-type::Type ParseEnvironment::ensureRecordTag(const std::string& tag, bool isUnion) {
-    for (const ParseEnvironment* env = this; env != nullptr; env = env->tagParent_) {
-        auto it = env->recordTags_.find(tag);
-        if (it != env->recordTags_.end()) {
-            return it->second;
-        }
+std::optional<type::Type> ParseEnvironment::referenceTag(const std::string& name, scanner::TagKind kind) {
+    scanner::Tag* tag = session_.tags.lookup(name);
+    if (!tag) {
+        tag = &session_.tags.declare(name, kind);
     }
-    type::Type incomplete = type::incompleteRecord(isUnion);
-    recordTags_.emplace(tag, incomplete);
-    return incomplete;
+    if (tag->kind != kind) {
+        return std::nullopt;
+    }
+    return tag->type;
+}
+
+std::optional<type::Type> ParseEnvironment::hideTag(const std::string& name, scanner::TagKind kind) {
+    if (session_.tags.lookupInCurrentScope(name)) {
+        return std::nullopt;
+    }
+    return session_.tags.declare(name, kind).type;
+}
+
+ParseEnvironment::TagDefinition ParseEnvironment::beginTagDefinition(const std::string& name, scanner::TagKind kind) {
+    scanner::Tag* tag = session_.tags.lookupInCurrentScope(name);
+    if (!tag) {
+        tag = &session_.tags.declare(name, kind);
+    }
+    if (tag->kind != kind) {
+        return TagDefinition::WrongKind;
+    }
+    if (tag->defined && !tag->type.isCompleteRecord()) {
+        return TagDefinition::Redefinition;
+    }
+    tag->defined = true;
+    return TagDefinition::Started;
+}
+
+void ParseEnvironment::declareTag(const std::string& name) {
+    if (!session_.tags.lookupInCurrentScope(name)) {
+        session_.tags.declare(name, session_.tags.lookup(name)->kind);
+    }
 }
 
 void ParseEnvironment::defineTypedef(const std::string& name, type::Type type) {
@@ -64,7 +91,7 @@ std::optional<type::Type> ParseEnvironment::lookupObject(const std::string& name
 }
 
 std::optional<type::Type> ParseEnvironment::lookupValueType(const std::string& name) const {
-    for (const ParseEnvironment* env = this; env != nullptr; env = env->tagParent_) {
+    for (const ParseEnvironment* env = this; env != nullptr; env = env->parent_) {
         auto found = env->transients_.find(name);
         if (found != env->transients_.end()) {
             return found->second;
@@ -223,31 +250,11 @@ ParseEnvironment::ClosedEnum ParseEnvironment::endEnumDefinition(const std::stri
                 Enumerator { std::move(enumerator.first), std::move(enumerator.second) });
     }
     if (!tag.empty()) {
-        if (auto it = enumTags_.find(tag); it != enumTags_.end()) {
-            type::completeEnum(it->second, closed.underlying);
-        }
-        enumTags_.insert_or_assign(tag, closed.underlying);
+        scanner::Tag* defined = session_.tags.lookup(tag);
+        type::completeEnum(defined->type, closed.underlying);
+        defined->type = closed.underlying;
     }
     return closed;
-}
-
-std::optional<type::Type> ParseEnvironment::lookupEnumTag(const std::string& tag) const {
-    for (const ParseEnvironment* env = this; env != nullptr; env = env->tagParent_) {
-        auto it = env->enumTags_.find(tag);
-        if (it != env->enumTags_.end()) {
-            return it->second;
-        }
-    }
-    return std::nullopt;
-}
-
-type::Type ParseEnvironment::ensureEnumTag(const std::string& tag) {
-    if (auto found = lookupEnumTag(tag)) {
-        return *found;
-    }
-    type::Type incomplete = type::incompleteEnum();
-    enumTags_.emplace(tag, incomplete);
-    return incomplete;
 }
 
 // Token-class hide for a parameter that reuses a typedef spelling. Not an object.

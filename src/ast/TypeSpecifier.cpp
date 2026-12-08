@@ -171,6 +171,14 @@ bool TypeSpecifier::definesRecord() const {
     return definesRecord_;
 }
 
+void TypeSpecifier::markTagReference() {
+    tagReference_ = true;
+}
+
+bool TypeSpecifier::isTagReference() const {
+    return tagReference_;
+}
+
 void TypeSpecifier::refoldConstantArrayBounds(const VlaExpressionTable& exprs) {
     if (type) {
         type = foldConstantArrayBounds(*type, exprs);

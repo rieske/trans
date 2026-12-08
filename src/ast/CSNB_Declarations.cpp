@@ -136,6 +136,10 @@ void initializedDeclaration(AbstractSyntaxTreeBuilderContext& context) {
 void declaration(AbstractSyntaxTreeBuilderContext& context) {
     context.popTerminal();
     auto declarationSpecifiers = context.popDeclarationSpecifiers();
+    if (declarationSpecifiers.isBareTagReference()) {
+        context.dropDeferredError();
+        context.environment().declareTag(declarationSpecifiers.getTypeSpecifiers().front().getName());
+    }
     context.pushDeclaration(std::make_unique<Declaration>(std::move(declarationSpecifiers)));
 }
 

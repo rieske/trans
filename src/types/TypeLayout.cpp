@@ -213,6 +213,7 @@ const char* layoutRecordMembers(Type::StructBody& body, const std::vector<Member
         return error;
     }
     body.members = std::move(cursor.members);
+    body.memberSpecs = members;
     body.isUnion = asUnion;
     body.packed = packed;
     body.size = size;

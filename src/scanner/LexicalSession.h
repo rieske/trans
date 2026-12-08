@@ -5,9 +5,11 @@
 #include "IdentifierTable.h"
 #include "NameIntern.h"
 #include "ParseTypeTable.h"
+#include "TagTable.h"
 
 #include <stack>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace scanner {
@@ -73,9 +75,10 @@ private:
     bool pending_ { false };
 };
 
-// Compound `{` hops names, parse types, and enumerators. Record `{` hops
+// Compound `{` hops names, parse types, enumerators, and tags. Record `{` hops
 // names and parse types. Enum `{` is not a C block; enumerators stay.
-enum class BraceFrame { Block, Record, EnumBody };
+// Initializer `{` hops nothing.
+enum class BraceFrame { Block, Record, EnumBody, Initializer };
 
 // Not copyable: FA holds a raw pointer to the session.
 struct LexicalSession {
@@ -83,6 +86,7 @@ struct LexicalSession {
     IdentifierTable names { intern };
     ParseTypeTable types { intern };
     EnumConstantRegistry enums { intern };
+    TagTable tags { intern };
     RecordPacked recordPacked;
     PendingTransparentUnion transparentUnion;
 
@@ -96,11 +100,19 @@ struct LexicalSession {
         names.enterScope();
         types.enterScope();
         enums.enterScope();
+        tags.enterScope();
+    }
+    void enterStatementScope() {
+        names.clearPendingParameterShadows();
+        types.clearPending();
+        tags.clearPending();
+        enterBlock();
     }
     void leaveBlock() {
         names.leaveScope();
         types.leaveScope();
         enums.leaveScope();
+        tags.leaveScope();
     }
     void enterRecord() {
         names.enterScope();
@@ -133,9 +145,15 @@ struct LexicalSession {
             leaveRecord();
         }
     }
+    bool inInitializer() const { return !braces_.empty() && braces_.back() == BraceFrame::Initializer; }
+    void expectInitializerBrace() { initializerBraceNext_ = true; }
+    bool takeExpectedInitializerBrace() { return std::exchange(initializerBraceNext_, false); }
     void endDeclarators() {
         names.clearPendingParameterShadows();
         types.clearPending();
+        if (braces_.empty() || braces_.back() != BraceFrame::Record) {
+            tags.clearPending();
+        }
     }
 
     LexicalSession() {
@@ -152,6 +170,7 @@ struct LexicalSession {
 
 private:
     std::vector<BraceFrame> braces_;
+    bool initializerBraceNext_ { false };
 };
 
 } // namespace scanner

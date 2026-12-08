@@ -42,6 +42,7 @@ public:
     // Untagged record body (complete or tentative): C11 anonymous member.
     // Uses the stored TypeSpecifier name, not a reconstructed spelling.
     bool isUntaggedRecordBody() const;
+    bool isBareTagReference() const;
     // type_name form: identity when a single unqualified spec, otherwise the
     // resolved type with that spec's name (empty when several specs combine).
     TypeSpecifier toTypeSpecifier();

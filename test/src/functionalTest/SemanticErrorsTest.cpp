@@ -1498,6 +1498,133 @@ world";
             int g = ({ int q; q = 3; q; });
         )prg",
         ":2: error: statement expression outside a function",
+    },
+    SemanticErrorCase{
+        "structTagRedefinedInTheSameScope",
+        R"prg(
+            struct S { int x; };
+            struct S { char c; };
+        )prg",
+        ":3: error: redefinition of `struct S`",
+    },
+    SemanticErrorCase{
+        "unionTagRedefinedInTheSameBlock",
+        R"prg(
+            int main(void) { union U { int a; }; union U { char c; }; return 0; }
+        )prg",
+        ":2: error: redefinition of `union U`",
+    },
+    SemanticErrorCase{
+        "enumTagRedefinedInTheSameScope",
+        R"prg(
+            enum E { A };
+            enum E { B };
+        )prg",
+        ":3: error: redefinition of `enum E`",
+    },
+    SemanticErrorCase{
+        "structTagUsedAsAUnion",
+        R"prg(
+            struct S;
+            union S *p;
+        )prg",
+        ":3: error: `S` defined as wrong kind of tag",
+    },
+    SemanticErrorCase{
+        "structTagRedefinedAsAnEnum",
+        R"prg(
+            struct S { int x; };
+            enum S { Q };
+        )prg",
+        ":3: error: `S` defined as wrong kind of tag",
+    },
+    SemanticErrorCase{
+        "qualifiedUnionTagReferenceOfAnOuterStructTag",
+        R"prg(
+            struct U { int a; };
+            int main(void) { const union U; return 0; }
+        )prg",
+        ":3: error: `U` defined as wrong kind of tag",
+    },
+    SemanticErrorCase{
+        "enumForwardDeclarationOfAnOuterStructTag",
+        R"prg(
+            struct U { int a; };
+            int main(void) { enum U; return 0; }
+        )prg",
+        ":3: error: `U` defined as wrong kind of tag",
+    },
+    SemanticErrorCase{
+        "unionPointerToAnOuterStructTag",
+        R"prg(
+            struct U { int a; };
+            int main(void) { union U *p = 0; (void)p; return 0; }
+        )prg",
+        ":3: error: `U` defined as wrong kind of tag",
+    },
+    SemanticErrorCase{
+        "structTagRedefinedWithAMemberOfAnUnnamedStructType",
+        R"prg(
+            struct S { struct { int a; } in; };
+            struct S { struct { int a; } in; };
+        )prg",
+        ":3: error: redefinition of `struct S`",
+    },
+    SemanticErrorCase{
+        "structTagRedefinedAsPacked",
+        R"prg(
+            struct S { int i; char c; };
+            struct __attribute__((packed)) S { int i; char c; };
+        )prg",
+        ":3: error: redefinition of `struct S`",
+    },
+    SemanticErrorCase{
+        "structTagRedefinedWithRenamedMembers",
+        R"prg(
+            struct S { int a; };
+            struct S { int b; };
+        )prg",
+        ":3: error: redefinition of `struct S`",
+    },
+    SemanticErrorCase{
+        "structTagRedefinedWithAnAnonymousStructForAnAnonymousUnion",
+        R"prg(
+            struct S { union { int a; }; };
+            struct S { struct { int a; }; };
+        )prg",
+        ":3: error: redefinition of `struct S`",
+    },
+    SemanticErrorCase{
+        "structTagRedefinedWithAnotherBitFieldWidth",
+        R"prg(
+            struct S { int a : 3; };
+            struct S { int a : 4; };
+        )prg",
+        ":3: error: redefinition of `struct S`",
+    },
+    SemanticErrorCase{
+        "structTagRedefinedWithoutAZeroWidthBitField",
+        R"prg(
+            struct A { int b : 3; int : 0; int d : 2; };
+            struct A { int b : 3; int d : 2; };
+        )prg",
+        ":3: error: redefinition of `struct A`",
+    },
+    SemanticErrorCase{
+        "structTagRedefinedWithoutAnUnnamedBitField",
+        R"prg(
+            struct A { char c; int : 4; int d; };
+            struct A { char c; int d; };
+        )prg",
+        ":3: error: redefinition of `struct A`",
+    },
+    SemanticErrorCase{
+        "bareUnionDeclarationOfAStructTagInTheSameScope",
+        R"prg(
+            struct U { int a; };
+            union U;
+        )prg",
+        ":3: error: `U` defined as wrong kind of tag",
     }
 ), [](const testing::TestParamInfo<SemanticErrorCase> &info) { return std::string{info.param.name}; });
 

@@ -5,6 +5,7 @@
 #include "JumpStatement.h"
 #include "LoopStatement.h"
 
+#include <algorithm>
 #include <limits>
 #include <stdexcept>
 #include <vector>
@@ -19,6 +20,31 @@ std::vector<Enumerator> specEnumerators(const DeclarationSpecifiers& specs) {
         }
     }
     return {};
+}
+
+void enterScope(AbstractSyntaxTreeBuilderContext& context) {
+    context.environment().session().enterStatementScope();
+}
+
+void nextScope(AbstractSyntaxTreeBuilderContext& context) {
+    context.environment().session().leaveBlock();
+    context.environment().session().enterStatementScope();
+}
+
+void enterStatementAndBodyScopes(AbstractSyntaxTreeBuilderContext& context) {
+    enterScope(context);
+    enterScope(context);
+}
+
+void leaveStatementScopes(AbstractSyntaxTreeBuilderContext& context) {
+    context.environment().session().leaveBlock();
+    context.environment().session().leaveBlock();
+}
+
+template<void (*Statement)(AbstractSyntaxTreeBuilderContext&)>
+void scopedStatement(AbstractSyntaxTreeBuilderContext& context) {
+    Statement(context);
+    leaveStatementScopes(context);
 }
 
 enum class ForInitKind { None, Expression, Declaration };
@@ -49,6 +75,7 @@ void bindForLoop(Register&& registerFor, Rhs&& forRhs) {
     registerFor(forRhs(Init, HasClause, HasIncrement),
             [](AbstractSyntaxTreeBuilderContext& context) {
                 forLoop(context, Init, HasClause, HasIncrement);
+                leaveStatementScopes(context);
             });
 }
 
@@ -81,11 +108,55 @@ void completeRecordFromSpec(AbstractSyntaxTreeBuilderContext& context, type::Typ
     }
 }
 
+scanner::TagKind recordKind(bool isUnion) {
+    return isUnion ? scanner::TagKind::Union : scanner::TagKind::Struct;
+}
+
+std::string wrongKindOfTag(const TerminalSymbol& tag) {
+    return "`" + tag.value + "` defined as wrong kind of tag";
+}
+
+std::string redefinitionOf(const TerminalSymbol& tag, scanner::TagKind kind) {
+    const char* keyword = kind == scanner::TagKind::Enum ? "enum"
+            : kind == scanner::TagKind::Union                ? "union"
+                                                             : "struct";
+    return std::string { "redefinition of `" } + keyword + " " + tag.value + "`";
+}
+
+void beginTagDefinition(AbstractSyntaxTreeBuilderContext& context, const TerminalSymbol& tag, scanner::TagKind kind) {
+    switch (context.environment().beginTagDefinition(tag.value, kind)) {
+    case ParseEnvironment::TagDefinition::Started:
+        return;
+    case ParseEnvironment::TagDefinition::WrongKind:
+        context.error(tag.context, wrongKindOfTag(tag));
+        return;
+    case ParseEnvironment::TagDefinition::Redefinition:
+        context.error(tag.context, redefinitionOf(tag, kind));
+        return;
+    }
+}
+
+void pushRecordReference(AbstractSyntaxTreeBuilderContext& context, const TerminalSymbol& tag, scanner::TagKind kind) {
+    auto type = context.environment().referenceTag(tag.value, kind);
+    if (!type) {
+        type = context.environment().hideTag(tag.value, kind);
+        if (!type) {
+            context.error(tag.context, wrongKindOfTag(tag));
+            return;
+        }
+        context.deferError(tag.context, wrongKindOfTag(tag));
+    }
+    TypeSpecifier spec { *type, tag.value };
+    spec.markTagReference();
+    context.pushTypeSpecifier(std::move(spec));
+}
+
 } // namespace
 
 ContextualSyntaxNodeBuilder::ContextualSyntaxNodeBuilder(const parser::Grammar& grammar) {
     this->grammar = &grammar;
     creators_.assign(grammar.ruleCount(), {});
+    specifierSymbols_ = { grammar.symbolId("<struct_or_union_spec>"), grammar.symbolId("<type_spec>"), grammar.symbolId("<decl_specs>") };
 
     int s_type_specifier = grammar.symbolId("<type_spec>");
     bind(s_type_specifier, { grammar.symbolId("short") }, shortType);
@@ -149,7 +220,17 @@ ContextualSyntaxNodeBuilder::ContextualSyntaxNodeBuilder(const parser::Grammar& 
     bind(s_direct_declarator, { s_direct_declarator, s_open_bracket, s_close_bracket }, abstractArrayDeclarator);
     bind(s_direct_declarator, { s_direct_declarator, s_open_bracket, s_type_qualifier_list, s_close_bracket }, abstractArrayDeclaratorQualified);
     bind(s_direct_declarator, { s_direct_declarator, s_open_bracket, s_type_qualifier_list, s_conditional_exp, s_close_bracket }, arrayDeclaratorQualified);
-    bind(s_direct_declarator, { s_direct_declarator, s_open_paren, s_param_type_list, s_close_paren }, functionDeclarator);
+    int s_param_open = grammar.symbolId("<param_open>");
+    bind(s_param_open, { s_open_paren }, [](AbstractSyntaxTreeBuilderContext& context) {
+        context.environment().session().tags.enterPrototype();
+    });
+    bind(s_direct_declarator, { s_direct_declarator, s_param_open, s_param_type_list, s_close_paren }, [](AbstractSyntaxTreeBuilderContext& context) {
+        functionDeclarator(context);
+        auto declarator = context.popDirectDeclarator();
+        context.environment().session().tags.leavePrototype(
+                declarator->innermostFunctionDeclarator() == declarator.get());
+        context.pushDirectDeclarator(std::move(declarator));
+    });
     bind(s_direct_declarator, { s_direct_declarator, s_open_paren, s_close_paren }, noargFunctionDeclarator);
 
     int s_pointer = grammar.symbolId("<pointer>" );
@@ -182,8 +263,14 @@ ContextualSyntaxNodeBuilder::ContextualSyntaxNodeBuilder(const parser::Grammar& 
     bind(s_direct_abstract_declarator, { s_open_bracket, s_type_qualifier_list, s_close_bracket }, abstractArrayOnlyQualifiedUnsized);
     bind(s_direct_abstract_declarator, { s_direct_abstract_declarator, s_open_bracket, s_type_qualifier_list, s_conditional_exp, s_close_bracket }, arrayDeclaratorQualified);
     bind(s_direct_abstract_declarator, { s_open_bracket, s_type_qualifier_list, s_conditional_exp, s_close_bracket }, abstractArrayOnlyQualifiedSized);
-    bind(s_direct_abstract_declarator, { s_direct_abstract_declarator, s_open_paren, s_param_type_list, s_close_paren }, functionDeclarator);
-    bind(s_direct_abstract_declarator, { s_open_paren, s_param_type_list, s_close_paren }, abstractFuncOnly);
+    bind(s_direct_abstract_declarator, { s_direct_abstract_declarator, s_param_open, s_param_type_list, s_close_paren }, [](AbstractSyntaxTreeBuilderContext& context) {
+        context.environment().session().tags.leavePrototype(false);
+        functionDeclarator(context);
+    });
+    bind(s_direct_abstract_declarator, { s_param_open, s_param_type_list, s_close_paren }, [](AbstractSyntaxTreeBuilderContext& context) {
+        context.environment().session().tags.leavePrototype(false);
+        abstractFuncOnly(context);
+    });
     bind(s_direct_abstract_declarator, { s_direct_abstract_declarator, s_open_paren, s_close_paren }, noargFunctionDeclarator);
     bind(s_direct_abstract_declarator, { s_open_paren, s_close_paren }, abstractNoargOnly);
 
@@ -339,8 +426,12 @@ ContextualSyntaxNodeBuilder::ContextualSyntaxNodeBuilder(const parser::Grammar& 
     bind(s_initializer, { s_assignment }, doNothing);
     bind(s_initializer, { s_open_brace, s_initializer_list, s_close_brace }, braceInitializer);
     bind(s_initializer, { s_open_brace, s_initializer_list, s_comma, s_close_brace }, braceInitializerTrailingComma);
-    bind(s_postfix_exp, { s_open_paren, grammar.symbolId("<type_name>"), s_close_paren, s_open_brace, s_initializer_list, s_close_brace }, compoundLiteral);
-    bind(s_postfix_exp, { s_open_paren, grammar.symbolId("<type_name>"), s_close_paren, s_open_brace, s_initializer_list, s_comma, s_close_brace }, compoundLiteralTrailingComma);
+    int s_literal_type = grammar.symbolId("<literal_type>");
+    bind(s_literal_type, { s_open_paren, grammar.symbolId("<type_name>"), s_close_paren }, [](AbstractSyntaxTreeBuilderContext& context) {
+        context.environment().session().expectInitializerBrace();
+    });
+    bind(s_postfix_exp, { s_literal_type, s_open_brace, s_initializer_list, s_close_brace }, compoundLiteral);
+    bind(s_postfix_exp, { s_literal_type, s_open_brace, s_initializer_list, s_comma, s_close_brace }, compoundLiteralTrailingComma);
 
     int s_designator = grammar.symbolId("<designator>");
     int s_designator_list = grammar.symbolId("<designator_list>");
@@ -386,16 +477,22 @@ ContextualSyntaxNodeBuilder::ContextualSyntaxNodeBuilder(const parser::Grammar& 
     int s_compound_stat = grammar.symbolId("<compound_stat>");
     int s_jump_stat = grammar.symbolId("<jump_stat>");
     int s_if = grammar.symbolId("if");
+    int s_cond_open = grammar.symbolId("<cond_open>");
+    bind(s_cond_open, { s_open_paren }, enterScope);
+    int s_substat_open = grammar.symbolId("<substat_open>");
+    bind(s_substat_open, { s_close_paren }, enterScope);
+    int s_else = grammar.symbolId("<else_kw>");
+    bind(s_else, { grammar.symbolId("else") }, nextScope);
     int s_colon = grammar.symbolId(":");
     int s_labeled_stat_matched = grammar.symbolId("<labeled_stat_matched>");
     int s_labeled_stat_unmatched = grammar.symbolId("<labeled_stat_unmatched>");
     bindBoth(s_matched, s_unmatched,
-            { s_if, s_open_paren, s_exp, s_close_paren, s_matched, grammar.symbolId("else"), s_matched },
-            ifElseStatement);
-    bind(s_unmatched, { s_if, s_open_paren, s_exp, s_close_paren, s_stat }, ifStatement);
+            { s_if, s_cond_open, s_exp, s_substat_open, s_matched, s_else, s_matched },
+            scopedStatement<ifElseStatement>);
+    bind(s_unmatched, { s_if, s_cond_open, s_exp, s_substat_open, s_stat }, scopedStatement<ifStatement>);
     int s_switch = grammar.symbolId("switch");
-    bindBoth(s_matched, s_unmatched, { s_switch, s_open_paren, s_exp, s_close_paren, s_matched },
-            switchStatement);
+    bindBoth(s_matched, s_unmatched, { s_switch, s_cond_open, s_exp, s_substat_open, s_matched },
+            scopedStatement<switchStatement>);
     bind(s_matched, { s_labeled_stat_matched }, doNothing);
     bind(s_unmatched, { s_labeled_stat_unmatched }, doNothing);
     int s_case = grammar.symbolId("case");
@@ -455,20 +552,23 @@ ContextualSyntaxNodeBuilder::ContextualSyntaxNodeBuilder(const parser::Grammar& 
     bind(s_unmatched, { s_iteration_stat_unmatched }, doNothing);
 
     int s_while = grammar.symbolId("while");
-    int s_do = grammar.symbolId("do");
+    int s_do = grammar.symbolId("<do_kw>");
+    int s_do_while = grammar.symbolId("<do_while_kw>");
     int s_for = grammar.symbolId("for");
+    bind(s_do, { grammar.symbolId("do") }, enterStatementAndBodyScopes);
+    bind(s_do_while, { s_while }, nextScope);
     bindBoth(s_iteration_stat_matched, s_iteration_stat_unmatched,
-            { s_while, s_open_paren, s_exp, s_close_paren, s_matched }, whileLoopStatement);
+            { s_while, s_cond_open, s_exp, s_substat_open, s_matched }, scopedStatement<whileLoopStatement>);
     bindBoth(s_iteration_stat_matched, s_iteration_stat_unmatched,
-            { s_do, s_matched, s_while, s_open_paren, s_exp, s_close_paren, s_semicolon },
-            doWhileLoopStatement, 1);
+            { s_do, s_matched, s_do_while, s_open_paren, s_exp, s_close_paren, s_semicolon },
+            scopedStatement<doWhileLoopStatement>, 1);
 
     auto registerFor = [&](const std::vector<int>& prod, Creator creator) {
         bindBoth(s_iteration_stat_matched, s_iteration_stat_unmatched, prod, creator);
     };
     int s_decl_for = grammar.symbolId("<decl>");
     auto forRhs = [&](ForInitKind init, bool clause, bool increment) {
-        std::vector<int> rhs { s_for, s_open_paren };
+        std::vector<int> rhs { s_for, s_cond_open };
         if (init == ForInitKind::Expression) {
             rhs.push_back(s_exp);
             rhs.push_back(s_semicolon);
@@ -484,7 +584,7 @@ ContextualSyntaxNodeBuilder::ContextualSyntaxNodeBuilder(const parser::Grammar& 
         if (increment) {
             rhs.push_back(s_exp);
         }
-        rhs.push_back(s_close_paren);
+        rhs.push_back(s_substat_open);
         rhs.push_back(s_matched);
         return rhs;
     };
@@ -534,9 +634,15 @@ ContextualSyntaxNodeBuilder::ContextualSyntaxNodeBuilder(const parser::Grammar& 
 
     // Enum types are integer stand-ins; underlying width follows enumerator range (GCC/SysV).
     // Enumerator values live on LexicalSession; named tags keep the chosen type.
-    bind(s_enum_spec, { s_enum_kw, s_id_for_enum, s_open_brace, s_enumerator_list, s_close_brace }, [](AbstractSyntaxTreeBuilderContext& context) {
+    int s_enum_head = grammar.symbolId("<enum_head>");
+    bind(s_enum_head, { s_enum_kw, s_id_for_enum, s_open_brace }, [](AbstractSyntaxTreeBuilderContext& context) {
+        context.popTerminal(); // {
+        auto tag = context.popTerminal();
+        beginTagDefinition(context, tag, scanner::TagKind::Enum);
+        context.pushTerminal(std::move(tag));
+    });
+    bind(s_enum_spec, { s_enum_head, s_enumerator_list, s_close_brace }, [](AbstractSyntaxTreeBuilderContext& context) {
                 context.popTerminal(); // }
-                context.popTerminal(); // {
                 auto tag = context.popTerminal();
                 context.popTerminal(); // enum
                 auto closed = context.environment().endEnumDefinition(tag.value);
@@ -556,8 +662,12 @@ ContextualSyntaxNodeBuilder::ContextualSyntaxNodeBuilder(const parser::Grammar& 
     bind(s_enum_spec, { s_enum_kw, s_id_for_enum }, [](AbstractSyntaxTreeBuilderContext& context) {
                 auto tag = context.popTerminal();
                 context.popTerminal(); // enum
-                type::Type underlying = context.environment().ensureEnumTag(tag.value);
-                context.pushTypeSpecifier(TypeSpecifier { underlying, tag.value });
+                auto type = context.environment().referenceTag(tag.value, scanner::TagKind::Enum);
+                if (!type) {
+                    context.error(tag.context, wrongKindOfTag(tag));
+                    return;
+                }
+                context.pushTypeSpecifier(TypeSpecifier { *type, tag.value });
             });
 
     // --- struct / union ---
@@ -584,17 +694,30 @@ ContextualSyntaxNodeBuilder::ContextualSyntaxNodeBuilder(const parser::Grammar& 
         context.newStructDeclaratorList();
     });
 
-    bind(s_struct_or_union_spec, { s_struct_or_union, s_identifier, s_open_brace, s_struct_decl_list, s_close_brace }, [](AbstractSyntaxTreeBuilderContext& context) {
+    int s_record_head = grammar.symbolId("<record_head>");
+    bind(s_record_head, { s_struct_or_union, s_identifier, s_open_brace }, [](AbstractSyntaxTreeBuilderContext& context) {
+        context.popTerminal(); // {
+        auto tag = context.popTerminal();
+        const bool isUnion = context.popIsUnion();
+        context.pushIsUnion(isUnion);
+        beginTagDefinition(context, tag, recordKind(isUnion));
+        context.pushTerminal(std::move(tag));
+    });
+    bind(s_struct_or_union_spec, { s_record_head, s_struct_decl_list, s_close_brace }, [](AbstractSyntaxTreeBuilderContext& context) {
                 const auto close = context.popTerminal(); // }
-                context.popTerminal(); // {
                 auto tag = context.popTerminal();
                 auto body = context.popStructMemberList();
                 context.popStructDeclaratorList();
                 bool isUnion = context.popIsUnion();
-                // Shared incomplete tag so self-referential members keep one layout identity.
-                type::Type tagType = context.environment().ensureRecordTag(tag.value, isUnion);
-                completeRecordFromSpec(context, tagType, std::move(body.members), isUnion, close.context);
+                type::Type tagType = *context.environment().referenceTag(tag.value, recordKind(isUnion));
+                const bool repeated = tagType.isCompleteRecord();
+                type::Type completed = repeated ? type::incompleteRecord(isUnion) : tagType;
+                completeRecordFromSpec(context, completed, std::move(body.members), isUnion, close.context);
                 if (context.failed()) {
+                    return;
+                }
+                if (repeated && !type::sameRecordContent(tagType, completed)) {
+                    context.error(tag.context, redefinitionOf(tag, recordKind(isUnion)));
                     return;
                 }
                 // Shared body: tagType already sees completion via structureBodyIdentity().
@@ -623,8 +746,7 @@ ContextualSyntaxNodeBuilder::ContextualSyntaxNodeBuilder(const parser::Grammar& 
                 context.popStructMemberList(); // no body
                 context.popStructDeclaratorList();
                 context.environment().session().recordPacked.abandon();
-                context.pushTypeSpecifier(TypeSpecifier {
-                        context.environment().ensureRecordTag(tag.value, isUnion), tag.value });
+                pushRecordReference(context, tag, recordKind(isUnion));
             });
 
     bind(s_struct_declarator, { s_declarator }, [](AbstractSyntaxTreeBuilderContext& context) {
@@ -721,6 +843,9 @@ void ContextualSyntaxNodeBuilder::updateContext(const parser::Production& produc
         return;
     }
     creators_[id](context);
+    if (!std::ranges::contains(specifierSymbols_, production.getDefiningSymbol())) {
+        context.reportDeferredError();
+    }
 }
 
 void ContextualSyntaxNodeBuilder::noCreatorDefined(const parser::Production& production,

@@ -10,6 +10,7 @@ add_library(scanner
         NameIntern.cpp
         ParseTypeTable.cpp
         EnumConstantRegistry.cpp
+        TagTable.cpp
         )
 
 trans_target_defaults(scanner)

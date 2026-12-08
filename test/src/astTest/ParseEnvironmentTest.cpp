@@ -62,50 +62,71 @@ TEST(ParseEnvironment, gnuExtensionsDefaultTrueAndCopiedToNested) {
     EXPECT_FALSE(nested.gnuExtensions());
 }
 
-TEST(ParseEnvironment, ensureRecordTagSharesIdentity) {
+TEST(ParseEnvironment, referenceTagSharesIdentity) {
     LexicalSession session;
     ParseEnvironment env{session};
-    type::Type a = env.ensureRecordTag("Node", false);
-    type::Type b = env.ensureRecordTag("Node", false);
-    EXPECT_EQ(a.structureBodyIdentity(), b.structureBodyIdentity());
-    type::Type c = env.ensureRecordTag("Node", false);
-    EXPECT_EQ(c.structureBodyIdentity(), a.structureBodyIdentity());
-    EXPECT_TRUE(a.isStructure());
-    EXPECT_FALSE(a.isUnion());
+    auto a = env.referenceTag("Node", TagKind::Struct);
+    auto b = env.referenceTag("Node", TagKind::Struct);
+    ASSERT_TRUE(a && b);
+    EXPECT_EQ(a->structureBodyIdentity(), b->structureBodyIdentity());
+    EXPECT_TRUE(a->isStructure());
+    EXPECT_TRUE(a->isIncompleteRecord());
 }
 
-TEST(ParseEnvironment, ensureUnionTagReportsUnion) {
+TEST(ParseEnvironment, referenceTagOfAnotherKindIsRejected) {
     LexicalSession session;
     ParseEnvironment env{session};
-    type::Type u = env.ensureRecordTag("U", true);
-    EXPECT_TRUE(u.isUnion());
-    EXPECT_TRUE(u.isIncompleteRecord());
-    EXPECT_FALSE(u.isStructure());
-    type::Type again = env.ensureRecordTag("U", true);
-    EXPECT_EQ(u.structureBodyIdentity(), again.structureBodyIdentity());
-    EXPECT_TRUE(again.isUnion());
+    auto u = env.referenceTag("U", TagKind::Union);
+    ASSERT_TRUE(u);
+    EXPECT_TRUE(u->isUnion());
+    EXPECT_FALSE(env.referenceTag("U", TagKind::Struct));
+    EXPECT_FALSE(env.referenceTag("U", TagKind::Enum));
 }
 
-TEST(ParseEnvironment, nestedEnsureRecordTagFindsParentTag) {
+TEST(ParseEnvironment, innerBlockReferenceFindsTheOuterTagAndDeclaresMissingOnesLocally) {
     LexicalSession session;
-    ParseEnvironment parent{session};
-    type::Type outer = parent.ensureRecordTag("Pair", false);
-    type::completeStructure(outer, {
-            type::MemberSpec { "a", type::signedLong() },
-            type::MemberSpec { "b", type::signedLong() },
-    });
+    ParseEnvironment env{session};
+    type::Type outer = *env.referenceTag("Pair", TagKind::Struct);
+    session.enterBlock();
+    EXPECT_EQ(env.referenceTag("Pair", TagKind::Struct)->structureBodyIdentity(), outer.structureBodyIdentity());
+    type::Type local = *env.referenceTag("Inner", TagKind::Struct);
+    session.leaveBlock();
+    EXPECT_NE(env.referenceTag("Inner", TagKind::Struct)->structureBodyIdentity(), local.structureBodyIdentity());
+}
 
-    ParseEnvironment nested{session, parent};
-    type::Type inner = nested.ensureRecordTag("Pair", false);
-    EXPECT_EQ(inner.structureBodyIdentity(), outer.structureBodyIdentity());
-    EXPECT_TRUE(inner.isCompleteRecord());
-    EXPECT_EQ(inner.getSize(), 16u);
+TEST(ParseEnvironment, definitionInAnInnerBlockDeclaresANewTag) {
+    LexicalSession session;
+    ParseEnvironment env{session};
+    type::Type outer = *env.referenceTag("S", TagKind::Struct);
+    session.enterBlock();
+    EXPECT_EQ(env.beginTagDefinition("S", TagKind::Union), ParseEnvironment::TagDefinition::Started);
+    type::Type inner = *env.referenceTag("S", TagKind::Union);
+    EXPECT_NE(inner.structureBodyIdentity(), outer.structureBodyIdentity());
+    session.leaveBlock();
+    EXPECT_EQ(env.referenceTag("S", TagKind::Struct)->structureBodyIdentity(), outer.structureBodyIdentity());
+}
 
-    type::Type local = nested.ensureRecordTag("Inner", false);
-    EXPECT_TRUE(local.isIncompleteRecord());
-    EXPECT_NE(local.structureBodyIdentity(), outer.structureBodyIdentity());
-    type::Type parentInner = parent.ensureRecordTag("Inner", false);
-    EXPECT_NE(parentInner.structureBodyIdentity(), local.structureBodyIdentity());
+TEST(ParseEnvironment, definitionCompletesTheIncompleteTagOfTheSameScope) {
+    LexicalSession session;
+    ParseEnvironment env{session};
+    type::Type forward = *env.referenceTag("S", TagKind::Struct);
+    EXPECT_EQ(env.beginTagDefinition("S", TagKind::Struct), ParseEnvironment::TagDefinition::Started);
+    EXPECT_EQ(env.referenceTag("S", TagKind::Struct)->structureBodyIdentity(), forward.structureBodyIdentity());
+    EXPECT_EQ(env.beginTagDefinition("S", TagKind::Struct), ParseEnvironment::TagDefinition::Redefinition);
+    EXPECT_EQ(env.beginTagDefinition("S", TagKind::Enum), ParseEnvironment::TagDefinition::WrongKind);
+}
+
+TEST(ParseEnvironment, bareTagDeclarationHidesTheOuterTag) {
+    LexicalSession session;
+    ParseEnvironment env{session};
+    type::Type outer = *env.referenceTag("S", TagKind::Struct);
+    session.enterBlock();
+    env.referenceTag("S", TagKind::Struct);
+    env.declareTag("S");
+    type::Type inner = *env.referenceTag("S", TagKind::Struct);
+    EXPECT_NE(inner.structureBodyIdentity(), outer.structureBodyIdentity());
+    env.declareTag("S");
+    EXPECT_EQ(env.referenceTag("S", TagKind::Struct)->structureBodyIdentity(), inner.structureBodyIdentity());
 }
 
 TEST(ParseEnvironment, typedefAndEnumThroughSession) {
@@ -116,6 +137,7 @@ TEST(ParseEnvironment, typedefAndEnumThroughSession) {
     ASSERT_TRUE(t.has_value());
     EXPECT_TRUE(session.names.hasTypedef("myint"));
 
+    env.beginTagDefinition("Color", TagKind::Enum);
     session.openBrace(BraceFrame::EnumBody);
     env.addEnumerator("RED");
     env.addEnumerator("GREEN", type::fromHostLong(10));
@@ -134,7 +156,7 @@ TEST(ParseEnvironment, typedefAndEnumThroughSession) {
     type::IntegerConstant stored;
     ASSERT_TRUE(session.enums.lookup("GREEN", stored));
     EXPECT_EQ(type::toHostLong(stored), 10);
-    auto tag = env.lookupEnumTag("Color");
+    auto tag = env.referenceTag("Color", TagKind::Enum);
     ASSERT_TRUE(tag.has_value());
     EXPECT_TRUE(tag->equivalentTo(type::unsignedInteger()));
 }
@@ -142,12 +164,13 @@ TEST(ParseEnvironment, typedefAndEnumThroughSession) {
 TEST(ParseEnvironment, endEnumDefinitionRegistersLargeTag) {
     LexicalSession session;
     ParseEnvironment env{session};
+    env.beginTagDefinition("E", TagKind::Enum);
     session.openBrace(BraceFrame::EnumBody);
     env.addEnumerator("A", type::fromHostLong(0x100000000L));
     env.addEnumerator("B");
     auto closed = env.endEnumDefinition("E");
     EXPECT_TRUE(closed.underlying.equivalentTo(type::unsignedLong()));
-    auto tag = env.lookupEnumTag("E");
+    auto tag = env.referenceTag("E", TagKind::Enum);
     ASSERT_TRUE(tag.has_value());
     EXPECT_TRUE(tag->equivalentTo(type::unsignedLong()));
     type::IntegerConstant v;
@@ -157,19 +180,22 @@ TEST(ParseEnvironment, endEnumDefinitionRegistersLargeTag) {
 
 TEST(ParseEnvironment, endEnumDefinitionCompletesTheTagUsedBeforeIt) {
     LexicalSession session;
-    ParseEnvironment parent{session};
-    type::Type forward = parent.ensureEnumTag("E");
-    type::Type outer = parent.ensureEnumTag("O");
+    ParseEnvironment env{session};
+    type::Type forward = *env.referenceTag("E", TagKind::Enum);
+    type::Type outer = *env.referenceTag("O", TagKind::Enum);
     EXPECT_TRUE(forward.equivalentTo(type::signedInteger()));
-    ParseEnvironment nested{session, parent};
+    session.enterBlock();
+    env.beginTagDefinition("O", TagKind::Enum);
     session.openBrace(BraceFrame::EnumBody);
-    nested.addEnumerator("OA", type::fromHostLong(1));
-    nested.endEnumDefinition("O");
+    env.addEnumerator("OA", type::fromHostLong(1));
+    env.endEnumDefinition("O");
+    session.leaveBlock();
+    env.beginTagDefinition("E", TagKind::Enum);
     session.openBrace(BraceFrame::EnumBody);
-    parent.addEnumerator("A", type::fromHostLong(1));
-    parent.endEnumDefinition("E");
+    env.addEnumerator("A", type::fromHostLong(1));
+    env.endEnumDefinition("E");
     EXPECT_TRUE(forward.equivalentTo(type::unsignedInteger()));
-    EXPECT_TRUE(parent.ensureEnumTag("E").equivalentTo(type::unsignedInteger()));
+    EXPECT_TRUE(env.referenceTag("E", TagKind::Enum)->equivalentTo(type::unsignedInteger()));
     EXPECT_TRUE(outer.equivalentTo(type::signedInteger()));
 }
 
@@ -181,19 +207,7 @@ TEST(ParseEnvironment, endEnumDefinitionAnonymousDoesNotRegisterTag) {
     auto closed = env.endEnumDefinition();
     EXPECT_TRUE(closed.underlying.equivalentTo(type::unsignedInteger()));
     ASSERT_EQ(closed.enumerators.size(), 1u);
-    EXPECT_FALSE(env.lookupEnumTag("").has_value());
-}
-
-TEST(ParseEnvironment, nestedLookupEnumTagFindsParent) {
-    LexicalSession session;
-    ParseEnvironment parent{session};
-    session.openBrace(BraceFrame::EnumBody);
-    parent.addEnumerator("A", type::fromHostLong(0x80000000L));
-    parent.endEnumDefinition("U");
-    ParseEnvironment nested{session, parent};
-    auto tag = nested.lookupEnumTag("U");
-    ASSERT_TRUE(tag.has_value());
-    EXPECT_TRUE(tag->equivalentTo(type::unsignedInteger()));
+    EXPECT_EQ(session.tags.lookup(""), nullptr);
 }
 
 TEST(ParseEnvironment, enumeratorRedefinitionDoesNotInsertTwice) {
@@ -225,8 +239,10 @@ TEST(ParseEnvironment, nestedEnumBodyKeepsItsOwnEnumeratorsAndRange) {
     using scanner::BraceFrame;
     LexicalSession session;
     ParseEnvironment env{session};
+    env.beginTagDefinition("E", TagKind::Enum);
     session.openBrace(BraceFrame::EnumBody);
     ASSERT_TRUE(env.addEnumerator("A", type::fromHostLong(1)));
+    env.beginTagDefinition("F", TagKind::Enum);
     session.openBrace(BraceFrame::EnumBody);
     ASSERT_TRUE(env.addEnumerator("C", type::fromHostLong(3)));
     session.closeBrace();

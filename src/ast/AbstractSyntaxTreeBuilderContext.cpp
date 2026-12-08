@@ -52,6 +52,13 @@ void AbstractSyntaxTreeBuilderContext::error(const translation_unit::Context& wh
     failed_ = true;
 }
 
+void AbstractSyntaxTreeBuilderContext::reportDeferredError() {
+    if (deferredError_) {
+        error(deferredError_->first, std::move(deferredError_->second));
+        deferredError_.reset();
+    }
+}
+
 AbstractSyntaxTreeBuilderContext::AbstractSyntaxTreeBuilderContext(scanner::LexicalSession& session) :
         environment_ { session } {
 }

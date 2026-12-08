@@ -55,8 +55,9 @@ const struct Watched watched[] = { { &vg0, sizeof vg0, "vg0" }, { &vg1, sizeof v
     { &vg2, sizeof vg2, "vg2" }, { &vg3, sizeof vg3, "vg3" }, { &vga, sizeof vga, "vga" }, { &vgr, sizeof vgr, "vgr" },
     { &gn, sizeof gn, "gn" } };
 const int watchedCount = sizeof watched / sizeof *watched;
-int main(void) {
 )";
+        const Members fileTag = members("gt");
+        out += "struct GT { " + fileTag.body + "} gt;\n" + scopedTagFunction() + "int main(void) {\n";
         for (int i = 0; i < variableCount; ++i) {
             const std::string type = choose({ "unsigned", "unsigned long", "unsigned char", "unsigned short",
                     "signed char", "short", "int" });
@@ -79,6 +80,9 @@ int main(void) {
         const std::string n = "(" + constant(0) + ") % 13u + 1u";
         out += "  { char kd[" + n + "]; printf(\"%lu %lu \", (unsigned long)sizeof kd, (unsigned long)(" + n + ")); }\n";
         out += packedRecord();
+        out += semaBoundRecord();
+        out += scopedTagBlock(fileTag);
+        out += scopedStatement();
         const int statementCount = between(10, 30);
         for (int i = 0; i < statementCount; ++i) {
             out += statement(0);
@@ -335,22 +339,81 @@ int main(void) {
         return indent + "ua = " + expression(0) + ";\n";
     }
 
-    std::string packedRecord() {
-        const int memberCount = between(2, 4);
-        std::string members;
+    struct Members {
+        std::string body;
         std::string stores;
         std::string format;
         std::string values;
+        std::string last;
+    };
+
+    Members members(const std::string& object) {
+        const int memberCount = between(2, 4);
+        Members out;
         for (int i = 0; i < memberCount; ++i) {
             const std::string type = choose({ "char", "short", "int", "long", "unsigned char", "unsigned short",
                     "unsigned", "unsigned long" });
-            const std::string member = "pr.m" + std::to_string(i);
-            members += type + " m" + std::to_string(i) + "; ";
-            stores += member + " = (" + type + ")opq(" + std::to_string(between(0, 100000)) + "); ";
-            format += " %ld";
-            values += ", (long)" + member;
+            const std::string member = object + ".m" + std::to_string(i);
+            out.body += type + " m" + std::to_string(i) + "; ";
+            out.stores += member + " = (" + type + ")opq(" + std::to_string(between(0, 100000)) + "); ";
+            out.format += " %ld";
+            out.values += ", (long)" + member;
         }
-        const std::string body = "{ " + members + "}";
+        out.last = "m" + std::to_string(memberCount - 1);
+        return out;
+    }
+
+    std::string scopedTagFunction() {
+        const Members inner = members("gt");
+        return "void scopedTag(void) { struct GT { " + inner.body + "} gt; " + inner.stores + "printf(\"%lu"
+                + inner.format + " \", (unsigned long)sizeof gt" + inner.values + "); }\n";
+    }
+
+    std::string scopedTagBlock(const Members& fileTag) {
+        const Members inner = members("gt");
+        return "  { struct GT { struct GT *next; " + inner.body + "} gt; " + inner.stores + "printf(\"%lu %lu"
+                + inner.format + " \", (unsigned long)sizeof gt, (unsigned long)sizeof *gt.next" + inner.values
+                + "); }\n  scopedTag();\n  " + fileTag.stores + "printf(\"%lu %lu" + fileTag.format
+                + " \", (unsigned long)sizeof(struct GT), (unsigned long)__builtin_offsetof(struct GT, "
+                + fileTag.last + ")" + fileTag.values + ");\n" + scopedTagLoop() + scopedTagLoop();
+    }
+
+    std::string scopedTagLoop() {
+        const Members inner = members("gf");
+        const Members body = members("gb");
+        return "  for (struct GF { " + inner.body + "} gf = { 0 }, *gfp = &gf; gfp; gfp = 0) { " + inner.stores
+                + "printf(\"%lu" + inner.format + " \", (unsigned long)sizeof gf" + inner.values + "); }\n"
+                + "  for (struct GF { " + inner.body + "} *gfp = 0; !gfp; gfp = (void *)1) printf(\"%lu \", "
+                + "(unsigned long)sizeof(struct GF { " + body.body + "}));\n";
+    }
+
+    std::string scopedStatement() {
+        const std::string declare = "sizeof(enum { GE = " + std::to_string(between(1, 1000)) + " })";
+        const std::string redeclare = "printf(\"%ld \", (long)(sizeof(enum { GE = " + std::to_string(between(1, 1000)) + " }) + GE));";
+        const std::string use = "printf(\"%ld \", (long)GE);";
+        const std::string statements[] = {
+            "if (" + declare + ") " + use + " else " + use,
+            "if (!GE) ; else printf(\"%ld \", (long)(" + declare + " + GE));",
+            "switch (" + declare + ") { default: " + use + " }",
+            "while (gi++ < 1 && " + declare + ") " + use,
+            "do " + use + " while (printf(\"%ld \", (long)(" + declare + " + GE)) < 0);",
+            "for (gi = 0; gi < 1 && " + declare + "; gi++) " + use,
+            "if (" + std::string(between(0, 1) ? "!" : "") + declare + ") " + redeclare + " else " + redeclare,
+            "if (!GE) gi = " + declare + "; else " + use,
+            "switch (" + declare + ") default: " + redeclare,
+            "for (gi = 0; gi < 1 && " + declare + "; gi++) " + redeclare,
+            "if (sizeof(int (*)(int GE)) == 8) printf(\"%lu \", (unsigned long)sizeof(typeof(GE)));",
+            "if (sizeof(int (*)(int fe_t)) == 8) { fe_t gv = FE1; printf(\"%d \", (int)gv); }",
+            "if (sizeof(struct { void (*f)(struct GQ *); }) + sizeof(struct GQ { char c[" + std::to_string(between(1, 9))
+                    + "]; })) { struct GQ q; printf(\"%lu \", (unsigned long)sizeof q); }",
+        };
+        return "  { long GE = " + std::to_string(between(0, 1000)) + "; int gi = 0; " + statements[between(0, 12)] + " " + use
+                + " }\n";
+    }
+
+    std::string packedRecord() {
+        const Members record = members("pr");
+        const std::string body = "{ " + record.body + "}";
         const std::string packed = "__attribute__((packed))";
         const std::string declarations[] = {
             "struct PR " + body + " pr;",
@@ -361,9 +424,17 @@ int main(void) {
             "typedef struct PR " + body + " " + packed + " PT; PT pr;",
         };
         const std::string& declaration = declarations[between(0, 5)];
-        return "  { " + declaration + " " + stores + "printf(\"%lu %lu" + format
-                + " \", (unsigned long)sizeof(struct PR), (unsigned long)__builtin_offsetof(struct PR, m"
-                + std::to_string(memberCount - 1) + ")" + values + "); }\n";
+        return "  { " + declaration + " " + record.stores + "printf(\"%lu %lu" + record.format
+                + " \", (unsigned long)sizeof(struct PR), (unsigned long)__builtin_offsetof(struct PR, "
+                + record.last + ")" + record.values + "); }\n";
+    }
+
+    std::string semaBoundRecord() {
+        const Members record = members("sb");
+        return "  { struct SB { unsigned u; char a[sizeof watched / sizeof *watched]; unsigned : "
+                + std::to_string(between(1, 31)) + "; " + record.body + "} sb; " + record.stores + "printf(\"%lu %lu"
+                + record.format + " \", (unsigned long)sizeof(struct SB), (unsigned long)((char *)&sb."
+                + record.last + " - (char *)&sb)" + record.values + "); }\n";
     }
 
     std::string constant(int depth) {

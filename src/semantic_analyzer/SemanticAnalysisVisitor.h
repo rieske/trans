@@ -12,6 +12,7 @@
 #include "ast/AbstractSyntaxTreeVisitor.h"
 
 namespace ast {
+class AbstractSyntaxTreeNode;
 class Expression;
 class LogicalExpression;
 class TypeSpecifier;
@@ -117,6 +118,7 @@ public:
             const ast::DeclarationSpecifiers& specifiers);
 
 private:
+    void visitInScope(ast::AbstractSyntaxTreeNode& node);
     bool rewriteCharArrayStringInitializer(ast::InitializedDeclarator& declarator, const type::Type& type);
     // Size incomplete arrays from a brace initializer; shared by declarators and compound literals.
     bool applyIncompleteArrayBound(type::Type& type, ast::Expression* init,

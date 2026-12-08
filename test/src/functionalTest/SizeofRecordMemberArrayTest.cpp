@@ -245,6 +245,25 @@ TEST(Compiler, sizeofStructMemberBoundWithCombinedDeclarator) {
     program.runAndExpect("48 6");
 }
 
+TEST(Compiler, sizeofStructMemberBoundKeepsUnnamedBitFields) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        static int exts[6];
+        struct S {
+            unsigned u;
+            char a[sizeof(exts) / sizeof((exts)[0])];
+            unsigned : 9;
+            char b;
+        };
+        int main(void) {
+            struct S s;
+            printf("%d %d", (int)sizeof(struct S), (int)((char *)&s.b - (char *)&s));
+            return 0;
+        }
+    )prg"};
+    program.compile();
+    program.runAndExpect("16 12");
+}
+
 TEST(Compiler, structMemberRuntimeArrayBoundIsError) {
     SourceProgram program{R"prg(
         int main(void) {

@@ -54,9 +54,11 @@
                             | 'volatile'
                             | 'restrict'
                             ;
-<struct_or_union_spec>      : <struct_or_union> 'id' '{' <struct_decl_list> '}'
+<struct_or_union_spec>      : <record_head> <struct_decl_list> '}'
                             | <struct_or_union> '{' <struct_decl_list> '}'
                             | <struct_or_union> 'id'
+                            ;
+<record_head>               : <struct_or_union> 'id' '{'
                             ;
 <struct_or_union>           : 'struct'
                             | 'union'
@@ -85,9 +87,11 @@
                             | <declarator> ':' <conditional_exp>
                             |              ':' <conditional_exp>
                             ;
-<enum_spec>                 : 'enum' 'id' '{' <enumerator_list> '}'
+<enum_spec>                 : <enum_head> <enumerator_list> '}'
                             | 'enum'      '{' <enumerator_list> '}'
                             | 'enum' 'id'
+                            ;
+<enum_head>                 : 'enum' 'id' '{'
                             ;
 <enumerator_list>           : <enumerator>
                             | <enumerator_list> ',' <enumerator>
@@ -105,7 +109,7 @@
                             | <direct_declarator> '['       ']'
                             | <direct_declarator> '[' <type_qualifier_list> ']'
                             | <direct_declarator> '[' <type_qualifier_list> <conditional_exp> ']'
-                            | <direct_declarator> '(' <param_type_list> ')'
+                            | <direct_declarator> <param_open> <param_type_list> ')'
                             | <direct_declarator> '(' <id_list> ')'
                             | <direct_declarator> '('       ')'
                             ;
@@ -116,6 +120,8 @@
                             ;
 <type_qualifier_list>       : <type_qualifier>
                             | <type_qualifier_list> <type_qualifier>
+                            ;
+<param_open>                : '('
                             ;
 <param_type_list>           : <param_list>
                             | <param_list> ',' '...'
@@ -163,25 +169,25 @@
                             |                              '[' <type_qualifier_list> ']'
                             | <direct_abstract_declarator> '[' <type_qualifier_list> <conditional_exp> ']'
                             |                              '[' <type_qualifier_list> <conditional_exp> ']'
-                            | <direct_abstract_declarator> '(' <param_type_list> ')'
-                            |                              '(' <param_type_list> ')'
+                            | <direct_abstract_declarator> <param_open> <param_type_list> ')'
+                            |                              <param_open> <param_type_list> ')'
                             | <direct_abstract_declarator> '('      ')'
                             |                              '('      ')'
                             ;
 <stat>                      : <matched>
                             | <unmatched>
                             ;
-<matched>                   : 'if' '(' <exp> ')' <matched> 'else' <matched>
-                            | 'switch' '(' <exp> ')' <matched>
+<matched>                   : 'if' <cond_open> <exp> <substat_open> <matched> <else_kw> <matched>
+                            | 'switch' <cond_open> <exp> <substat_open> <matched>
                             | <labeled_stat_matched>
                             | <iteration_stat_matched>
                             | <exp_stat>
                             | <compound_stat>
                             | <jump_stat>
                             ;
-<unmatched>                 : 'if' '(' <exp> ')' <stat>
-                            | 'if' '(' <exp> ')' <matched> 'else' <unmatched>
-                            | 'switch' '(' <exp> ')' <unmatched>
+<unmatched>                 : 'if' <cond_open> <exp> <substat_open> <stat>
+                            | 'if' <cond_open> <exp> <substat_open> <matched> <else_kw> <unmatched>
+                            | 'switch' <cond_open> <exp> <substat_open> <unmatched>
                             | <labeled_stat_unmatched>
                             | <iteration_stat_unmatched>
                             ;
@@ -205,35 +211,45 @@
 <block_item>                : <decl>
                             | <stat>
                             ;
-<iteration_stat_matched>    : 'while' '(' <exp> ')' <matched>
-                            | 'do' <matched> 'while' '(' <exp> ')' ';'
-                            | 'for' '(' <exp> ';' <exp> ';' <exp> ')' <matched>
-                            | 'for' '(' <exp> ';' <exp> ';' ')' <matched>
-                            | 'for' '(' <exp> ';'   ';' <exp> ')' <matched>
-                            | 'for' '(' <exp> ';'   ';' ')' <matched>
-                            | 'for' '(' ';' <exp> ';' <exp> ')' <matched>
-                            | 'for' '(' ';' <exp> ';'   ')' <matched>
-                            | 'for' '(' ';' ';' <exp> ')' <matched>
-                            | 'for' '(' ';' ';' ')' <matched>
-                            | 'for' '(' <decl> <exp> ';' <exp> ')' <matched>
-                            | 'for' '(' <decl> <exp> ';' ')' <matched>
-                            | 'for' '(' <decl> ';' <exp> ')' <matched>
-                            | 'for' '(' <decl> ';' ')' <matched>
+<iteration_stat_matched>    : 'while' <cond_open> <exp> <substat_open> <matched>
+                            | <do_kw> <matched> <do_while_kw> '(' <exp> ')' ';'
+                            | 'for' <cond_open> <exp> ';' <exp> ';' <exp> <substat_open> <matched>
+                            | 'for' <cond_open> <exp> ';' <exp> ';' <substat_open> <matched>
+                            | 'for' <cond_open> <exp> ';'   ';' <exp> <substat_open> <matched>
+                            | 'for' <cond_open> <exp> ';'   ';' <substat_open> <matched>
+                            | 'for' <cond_open> ';' <exp> ';' <exp> <substat_open> <matched>
+                            | 'for' <cond_open> ';' <exp> ';'   <substat_open> <matched>
+                            | 'for' <cond_open> ';' ';' <exp> <substat_open> <matched>
+                            | 'for' <cond_open> ';' ';' <substat_open> <matched>
+                            | 'for' <cond_open> <decl> <exp> ';' <exp> <substat_open> <matched>
+                            | 'for' <cond_open> <decl> <exp> ';' <substat_open> <matched>
+                            | 'for' <cond_open> <decl> ';' <exp> <substat_open> <matched>
+                            | 'for' <cond_open> <decl> ';' <substat_open> <matched>
                             ;
-<iteration_stat_unmatched>  : 'while' '(' <exp> ')' <unmatched>
-                            | 'do' <unmatched> 'while' '(' <exp> ')' ';'
-                            | 'for' '(' <exp> ';' <exp> ';' <exp> ')' <unmatched>
-                            | 'for' '(' <exp> ';' <exp> ';' ')' <unmatched>
-                            | 'for' '(' <exp> ';'   ';' <exp> ')' <unmatched>
-                            | 'for' '(' <exp> ';'   ';' ')' <unmatched>
-                            | 'for' '(' ';' <exp> ';' <exp> ')' <unmatched>
-                            | 'for' '(' ';' <exp> ';'   ')' <unmatched>
-                            | 'for' '(' ';' ';' <exp> ')' <unmatched>
-                            | 'for' '(' ';' ';' ')' <unmatched>
-                            | 'for' '(' <decl> <exp> ';' <exp> ')' <unmatched>
-                            | 'for' '(' <decl> <exp> ';' ')' <unmatched>
-                            | 'for' '(' <decl> ';' <exp> ')' <unmatched>
-                            | 'for' '(' <decl> ';' ')' <unmatched>
+<iteration_stat_unmatched>  : 'while' <cond_open> <exp> <substat_open> <unmatched>
+                            | <do_kw> <unmatched> <do_while_kw> '(' <exp> ')' ';'
+                            | 'for' <cond_open> <exp> ';' <exp> ';' <exp> <substat_open> <unmatched>
+                            | 'for' <cond_open> <exp> ';' <exp> ';' <substat_open> <unmatched>
+                            | 'for' <cond_open> <exp> ';'   ';' <exp> <substat_open> <unmatched>
+                            | 'for' <cond_open> <exp> ';'   ';' <substat_open> <unmatched>
+                            | 'for' <cond_open> ';' <exp> ';' <exp> <substat_open> <unmatched>
+                            | 'for' <cond_open> ';' <exp> ';'   <substat_open> <unmatched>
+                            | 'for' <cond_open> ';' ';' <exp> <substat_open> <unmatched>
+                            | 'for' <cond_open> ';' ';' <substat_open> <unmatched>
+                            | 'for' <cond_open> <decl> <exp> ';' <exp> <substat_open> <unmatched>
+                            | 'for' <cond_open> <decl> <exp> ';' <substat_open> <unmatched>
+                            | 'for' <cond_open> <decl> ';' <exp> <substat_open> <unmatched>
+                            | 'for' <cond_open> <decl> ';' <substat_open> <unmatched>
+                            ;
+<do_kw>                     : 'do'
+                            ;
+<cond_open>                 : '('
+                            ;
+<substat_open>              : ')'
+                            ;
+<else_kw>                   : 'else'
+                            ;
+<do_while_kw>               : 'while'
                             ;
 <jump_stat>                 : 'goto' 'id' ';'
                             | 'continue' ';'
@@ -321,8 +337,10 @@
                             | <postfix_exp> '->' 'id'
                             | <postfix_exp> '++'
                             | <postfix_exp> '--'
-                            | '(' <type_name> ')' '{' <initializer_list> '}'
-                            | '(' <type_name> ')' '{' <initializer_list> ',' '}'
+                            | <literal_type> '{' <initializer_list> '}'
+                            | <literal_type> '{' <initializer_list> ',' '}'
+                            ;
+<literal_type>              : '(' <type_name> ')'
                             ;
 <primary_exp>               : 'id'
                             | <const>

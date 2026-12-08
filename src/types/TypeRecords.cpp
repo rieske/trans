@@ -1,6 +1,8 @@
 #include "Type.h"
 #include "TypeQuery.h"
 
+#include <algorithm>
+
 namespace type {
 
 Type::Member::Member(std::string n, Type t, int off, std::optional<BitField> bits) :
@@ -91,21 +93,15 @@ bool Type::isPacked() const {
     return b && b->packed;
 }
 
-std::vector<MemberSpec> memberSpecs(const Type& record) {
-    std::vector<MemberSpec> specs;
-    if (!record.isRecord()) {
-        return specs;
-    }
-    const auto& members = record.getMembers();
-    specs.reserve(members.size());
-    for (const auto& member : members) {
-        std::optional<int> width;
-        if (member.bitField) {
-            width = member.bitField->width;
-        }
-        specs.emplace_back(member.name, member.type ? *member.type : voidType(), width);
-    }
-    return specs;
+bool sameRecordContent(const Type& record, const Type& other) {
+    return record.isUnion() == other.isUnion() && record.isPacked() == other.isPacked()
+            && std::ranges::equal(record.getMemberSpecs(), other.getMemberSpecs(),
+                    [](const MemberSpec& a, const MemberSpec& b) {
+                        return a.name == b.name && a.bitWidth == b.bitWidth
+                                && (a.name.empty() && a.type.isRecord() && b.type.isRecord()
+                                                ? sameRecordContent(a.type, b.type)
+                                                : a.type.sameQualifiedType(b.type));
+                    });
 }
 
 const char* relayoutFromMemberSpecs(Type& record, const std::vector<MemberSpec>& specs) {
@@ -145,6 +141,15 @@ const std::vector<Type::Member>& Type::getMembers() const {
         return empty;
     }
     return b->members;
+}
+
+const std::vector<MemberSpec>& Type::getMemberSpecs() const {
+    const auto* b = body();
+    if (!b) {
+        static const std::vector<MemberSpec> empty;
+        return empty;
+    }
+    return b->memberSpecs;
 }
 
 std::optional<MemberPath> lookupMemberPath(const Type& record, const std::string& name) {

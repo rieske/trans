@@ -72,6 +72,7 @@ public:
     // Shared layout for struct and union (union: all members at offset 0).
     struct StructBody {
         std::vector<Member> members;
+        std::vector<MemberSpec> memberSpecs;
         int size { 0 };
         bool complete { false };
         // True for union types. Designated-init must not zero inactive union arms.
@@ -159,6 +160,7 @@ public:
 
     // Record members (struct or union).
     const std::vector<Member>& getMembers() const;
+    const std::vector<MemberSpec>& getMemberSpecs() const;
     int memberCount() const;
 
     // True when this is a record with no completed layout yet.
@@ -304,7 +306,7 @@ Type unionType(const std::vector<std::pair<std::string, Type>>& members = {});
 // Union: all members at offset 0; size is the max member stride. packed: alignment 1.
 const char* completeUnion(Type& unionType, const std::vector<MemberSpec>& members,
         bool packed = false);
-std::vector<MemberSpec> memberSpecs(const Type& record);
+bool sameRecordContent(const Type& record, const Type& other);
 const char* relayoutFromMemberSpecs(Type& record, const std::vector<MemberSpec>& specs);
 
 Type signedCharacter(const std::vector<Qualifier>& qualifiers = {});
