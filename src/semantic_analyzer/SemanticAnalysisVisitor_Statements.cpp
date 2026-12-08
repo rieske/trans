@@ -172,16 +172,11 @@ void SemanticAnalysisVisitor::visit(ast::IfStatement& statement) {
 }
 
 void SemanticAnalysisVisitor::visit(ast::LoopStatement& loop) {
-    const ast::LoopKind kind = loop.header->loopKind();
     symbolTable.enterBlockScope();
-    if (kind == ast::LoopKind::DoWhile) {
-        visitInScope(*loop.header);
-    } else {
-        loop.header->accept(*this);
-    }
-    switch (kind) {
+    switch (loop.header->loopKind()) {
     case ast::LoopKind::For:
     case ast::LoopKind::While:
+        loop.header->accept(*this);
         // for-with-increment: continue before increment. while: continue → entry.
         if (loop.header->increment) {
             loop.header->setLoopContinue(annotations(), symbolTable.newLabel());
@@ -191,6 +186,7 @@ void SemanticAnalysisVisitor::visit(ast::LoopStatement& loop) {
         break;
     case ast::LoopKind::DoWhile:
         // header preassigns continue (before the test).
+        visitInScope(*loop.header);
         break;
     }
     loopStack.push_back({ loop.header->getLoopEntry(annotations()), loop.header->getLoopContinue(annotations()), loop.header->getLoopExit(annotations()) });
