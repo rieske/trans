@@ -512,12 +512,13 @@ TEST(LexicalSession, extraCloseBraceKeepsRoot) {
 }
 
 TEST(TagTable, innerScopeHidesOuterTagUntilItEnds) {
-    TagTable tags;
-    tags.declare("S", { TagKind::Struct, type::incompleteRecord() });
+    NameIntern intern;
+    TagTable tags { intern };
+    tags.declare("S", TagKind::Struct);
     tags.enterScope();
     ASSERT_NE(tags.lookup("S"), nullptr);
     EXPECT_EQ(tags.lookupInCurrentScope("S"), nullptr);
-    tags.declare("S", { TagKind::Union, type::incompleteRecord(true) });
+    tags.declare("S", TagKind::Union);
     EXPECT_EQ(tags.lookup("S")->kind, TagKind::Union);
     tags.leaveScope();
     EXPECT_EQ(tags.lookup("S")->kind, TagKind::Struct);
@@ -525,27 +526,30 @@ TEST(TagTable, innerScopeHidesOuterTagUntilItEnds) {
 }
 
 TEST(TagTable, extraLeaveScopeKeepsFileScopeTags) {
-    TagTable tags;
-    tags.declare("S", { TagKind::Struct, type::incompleteRecord() });
+    NameIntern intern;
+    TagTable tags { intern };
+    tags.declare("S", TagKind::Struct);
     tags.leaveScope();
     EXPECT_NE(tags.lookupInCurrentScope("S"), nullptr);
 }
 
 TEST(TagTable, prototypeSeesEnclosingTagsAndDeclaresItsOwn) {
-    TagTable tags;
-    tags.declare("S", { TagKind::Struct, type::incompleteRecord() });
+    NameIntern intern;
+    TagTable tags { intern };
+    tags.declare("S", TagKind::Struct);
     tags.enterPrototype();
     EXPECT_NE(tags.lookup("S"), nullptr);
     EXPECT_EQ(tags.lookupInCurrentScope("S"), nullptr);
-    tags.declare("T", { TagKind::Struct, type::incompleteRecord() });
+    tags.declare("T", TagKind::Struct);
     tags.leavePrototype(false);
     EXPECT_EQ(tags.lookup("T"), nullptr);
 }
 
 TEST(TagTable, functionPrototypeTagsMoveIntoTheNextBlock) {
-    TagTable tags;
+    NameIntern intern;
+    TagTable tags { intern };
     tags.enterPrototype();
-    tags.declare("T", { TagKind::Struct, type::incompleteRecord() });
+    tags.declare("T", TagKind::Struct);
     tags.leavePrototype(true);
     EXPECT_EQ(tags.lookup("T"), nullptr);
     tags.enterScope();
@@ -557,9 +561,10 @@ TEST(TagTable, functionPrototypeTagsMoveIntoTheNextBlock) {
 }
 
 TEST(TagTable, clearPendingDropsFunctionPrototypeTags) {
-    TagTable tags;
+    NameIntern intern;
+    TagTable tags { intern };
     tags.enterPrototype();
-    tags.declare("T", { TagKind::Struct, type::incompleteRecord() });
+    tags.declare("T", TagKind::Struct);
     tags.leavePrototype(true);
     tags.clearPending();
     tags.enterScope();
@@ -567,13 +572,14 @@ TEST(TagTable, clearPendingDropsFunctionPrototypeTags) {
 }
 
 TEST(TagTable, nestedPrototypeTagsDoNotReachTheBody) {
-    TagTable tags;
+    NameIntern intern;
+    TagTable tags { intern };
     tags.enterPrototype();
     tags.enterPrototype();
-    tags.declare("T", { TagKind::Struct, type::incompleteRecord() });
+    tags.declare("T", TagKind::Struct);
     tags.leavePrototype(true);
     EXPECT_EQ(tags.lookup("T"), nullptr);
-    tags.declare("U", { TagKind::Struct, type::incompleteRecord() });
+    tags.declare("U", TagKind::Struct);
     tags.leavePrototype(true);
     tags.enterScope();
     EXPECT_EQ(tags.lookup("T"), nullptr);
@@ -583,12 +589,12 @@ TEST(TagTable, nestedPrototypeTagsDoNotReachTheBody) {
 TEST(LexicalSession, blockBraceScopesTagsRecordAndEnumBracesDoNot) {
     LexicalSession session;
     session.openBrace(BraceFrame::Block);
-    session.tags.declare("S", { TagKind::Struct, type::incompleteRecord() });
+    session.tags.declare("S", TagKind::Struct);
     session.openBrace(BraceFrame::Record);
-    session.tags.declare("I", { TagKind::Struct, type::incompleteRecord() });
+    session.tags.declare("I", TagKind::Struct);
     session.closeBrace();
     session.openBrace(BraceFrame::EnumBody);
-    session.tags.declare("E", { TagKind::Enum, type::incompleteEnum() });
+    session.tags.declare("E", TagKind::Enum);
     session.closeBrace();
     EXPECT_NE(session.tags.lookupInCurrentScope("I"), nullptr);
     EXPECT_NE(session.tags.lookupInCurrentScope("E"), nullptr);
@@ -601,7 +607,7 @@ TEST(LexicalSession, blockBraceScopesTagsRecordAndEnumBracesDoNot) {
 TEST(LexicalSession, endDeclaratorsClearsPendingPrototypeTags) {
     LexicalSession session;
     session.tags.enterPrototype();
-    session.tags.declare("T", { TagKind::Struct, type::incompleteRecord() });
+    session.tags.declare("T", TagKind::Struct);
     session.tags.leavePrototype(true);
     session.endDeclarators();
     session.openBrace(BraceFrame::Block);
@@ -611,7 +617,7 @@ TEST(LexicalSession, endDeclaratorsClearsPendingPrototypeTags) {
 TEST(LexicalSession, endDeclaratorsInsideARecordBodyKeepsPendingPrototypeTags) {
     LexicalSession session;
     session.tags.enterPrototype();
-    session.tags.declare("T", { TagKind::Struct, type::incompleteRecord() });
+    session.tags.declare("T", TagKind::Struct);
     session.tags.leavePrototype(true);
     session.openBrace(BraceFrame::Record);
     session.endDeclarators();

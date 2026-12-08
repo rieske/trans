@@ -177,17 +177,17 @@
 <stat>                      : <matched>
                             | <unmatched>
                             ;
-<matched>                   : <if_kw> '(' <exp> <substat_open> <matched> <else_kw> <matched>
-                            | <switch_kw> '(' <exp> <substat_open> <matched>
+<matched>                   : 'if' <cond_open> <exp> <substat_open> <matched> <else_kw> <matched>
+                            | 'switch' <cond_open> <exp> <substat_open> <matched>
                             | <labeled_stat_matched>
                             | <iteration_stat_matched>
                             | <exp_stat>
                             | <compound_stat>
                             | <jump_stat>
                             ;
-<unmatched>                 : <if_kw> '(' <exp> <substat_open> <stat>
-                            | <if_kw> '(' <exp> <substat_open> <matched> <else_kw> <unmatched>
-                            | <switch_kw> '(' <exp> <substat_open> <unmatched>
+<unmatched>                 : 'if' <cond_open> <exp> <substat_open> <stat>
+                            | 'if' <cond_open> <exp> <substat_open> <matched> <else_kw> <unmatched>
+                            | 'switch' <cond_open> <exp> <substat_open> <unmatched>
                             | <labeled_stat_unmatched>
                             | <iteration_stat_unmatched>
                             ;
@@ -211,45 +211,39 @@
 <block_item>                : <decl>
                             | <stat>
                             ;
-<iteration_stat_matched>    : <while_kw> '(' <exp> <substat_open> <matched>
+<iteration_stat_matched>    : 'while' <cond_open> <exp> <substat_open> <matched>
                             | <do_kw> <matched> <do_while_kw> '(' <exp> ')' ';'
-                            | <for_kw> '(' <exp> ';' <exp> ';' <exp> <substat_open> <matched>
-                            | <for_kw> '(' <exp> ';' <exp> ';' <substat_open> <matched>
-                            | <for_kw> '(' <exp> ';'   ';' <exp> <substat_open> <matched>
-                            | <for_kw> '(' <exp> ';'   ';' <substat_open> <matched>
-                            | <for_kw> '(' ';' <exp> ';' <exp> <substat_open> <matched>
-                            | <for_kw> '(' ';' <exp> ';'   <substat_open> <matched>
-                            | <for_kw> '(' ';' ';' <exp> <substat_open> <matched>
-                            | <for_kw> '(' ';' ';' <substat_open> <matched>
-                            | <for_kw> '(' <decl> <exp> ';' <exp> <substat_open> <matched>
-                            | <for_kw> '(' <decl> <exp> ';' <substat_open> <matched>
-                            | <for_kw> '(' <decl> ';' <exp> <substat_open> <matched>
-                            | <for_kw> '(' <decl> ';' <substat_open> <matched>
+                            | 'for' <cond_open> <exp> ';' <exp> ';' <exp> <substat_open> <matched>
+                            | 'for' <cond_open> <exp> ';' <exp> ';' <substat_open> <matched>
+                            | 'for' <cond_open> <exp> ';'   ';' <exp> <substat_open> <matched>
+                            | 'for' <cond_open> <exp> ';'   ';' <substat_open> <matched>
+                            | 'for' <cond_open> ';' <exp> ';' <exp> <substat_open> <matched>
+                            | 'for' <cond_open> ';' <exp> ';'   <substat_open> <matched>
+                            | 'for' <cond_open> ';' ';' <exp> <substat_open> <matched>
+                            | 'for' <cond_open> ';' ';' <substat_open> <matched>
+                            | 'for' <cond_open> <decl> <exp> ';' <exp> <substat_open> <matched>
+                            | 'for' <cond_open> <decl> <exp> ';' <substat_open> <matched>
+                            | 'for' <cond_open> <decl> ';' <exp> <substat_open> <matched>
+                            | 'for' <cond_open> <decl> ';' <substat_open> <matched>
                             ;
-<iteration_stat_unmatched>  : <while_kw> '(' <exp> <substat_open> <unmatched>
+<iteration_stat_unmatched>  : 'while' <cond_open> <exp> <substat_open> <unmatched>
                             | <do_kw> <unmatched> <do_while_kw> '(' <exp> ')' ';'
-                            | <for_kw> '(' <exp> ';' <exp> ';' <exp> <substat_open> <unmatched>
-                            | <for_kw> '(' <exp> ';' <exp> ';' <substat_open> <unmatched>
-                            | <for_kw> '(' <exp> ';'   ';' <exp> <substat_open> <unmatched>
-                            | <for_kw> '(' <exp> ';'   ';' <substat_open> <unmatched>
-                            | <for_kw> '(' ';' <exp> ';' <exp> <substat_open> <unmatched>
-                            | <for_kw> '(' ';' <exp> ';'   <substat_open> <unmatched>
-                            | <for_kw> '(' ';' ';' <exp> <substat_open> <unmatched>
-                            | <for_kw> '(' ';' ';' <substat_open> <unmatched>
-                            | <for_kw> '(' <decl> <exp> ';' <exp> <substat_open> <unmatched>
-                            | <for_kw> '(' <decl> <exp> ';' <substat_open> <unmatched>
-                            | <for_kw> '(' <decl> ';' <exp> <substat_open> <unmatched>
-                            | <for_kw> '(' <decl> ';' <substat_open> <unmatched>
-                            ;
-<if_kw>                     : 'if'
-                            ;
-<switch_kw>                 : 'switch'
-                            ;
-<while_kw>                  : 'while'
+                            | 'for' <cond_open> <exp> ';' <exp> ';' <exp> <substat_open> <unmatched>
+                            | 'for' <cond_open> <exp> ';' <exp> ';' <substat_open> <unmatched>
+                            | 'for' <cond_open> <exp> ';'   ';' <exp> <substat_open> <unmatched>
+                            | 'for' <cond_open> <exp> ';'   ';' <substat_open> <unmatched>
+                            | 'for' <cond_open> ';' <exp> ';' <exp> <substat_open> <unmatched>
+                            | 'for' <cond_open> ';' <exp> ';'   <substat_open> <unmatched>
+                            | 'for' <cond_open> ';' ';' <exp> <substat_open> <unmatched>
+                            | 'for' <cond_open> ';' ';' <substat_open> <unmatched>
+                            | 'for' <cond_open> <decl> <exp> ';' <exp> <substat_open> <unmatched>
+                            | 'for' <cond_open> <decl> <exp> ';' <substat_open> <unmatched>
+                            | 'for' <cond_open> <decl> ';' <exp> <substat_open> <unmatched>
+                            | 'for' <cond_open> <decl> ';' <substat_open> <unmatched>
                             ;
 <do_kw>                     : 'do'
                             ;
-<for_kw>                    : 'for'
+<cond_open>                 : '('
                             ;
 <substat_open>              : ')'
                             ;

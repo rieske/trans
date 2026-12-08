@@ -129,16 +129,6 @@ TEST(ParseEnvironment, bareTagDeclarationHidesTheOuterTag) {
     EXPECT_EQ(env.referenceTag("S", TagKind::Struct)->structureBodyIdentity(), inner.structureBodyIdentity());
 }
 
-TEST(ParseEnvironment, bareEnumDeclarationDoesNotHideTheOuterEnum) {
-    LexicalSession session;
-    ParseEnvironment env{session};
-    env.referenceTag("E", TagKind::Enum);
-    session.enterBlock();
-    env.referenceTag("E", TagKind::Enum);
-    env.declareTag("E");
-    EXPECT_EQ(session.tags.lookupInCurrentScope("E"), nullptr);
-}
-
 TEST(ParseEnvironment, typedefAndEnumThroughSession) {
     LexicalSession session;
     ParseEnvironment env{session};

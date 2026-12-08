@@ -512,7 +512,7 @@ TEST(TokenStream, initializerBracesDoNotScopeTags) {
     ts.nextToken();
     ts.nextToken();
     ts.nextToken();
-    session.tags.declare("T", { TagKind::Struct, type::incompleteRecord() });
+    session.tags.declare("T", TagKind::Struct);
     ts.nextToken();
     ts.nextToken();
     EXPECT_NE(session.tags.lookupInCurrentScope("T"), nullptr);
@@ -537,7 +537,7 @@ TEST(TokenStream, statementExpressionInAnInitializerScopesTags) {
     ts.nextToken();
     ts.nextToken();
     ts.nextToken();
-    session.tags.declare("T", { TagKind::Struct, type::incompleteRecord() });
+    session.tags.declare("T", TagKind::Struct);
     ts.nextToken();
     EXPECT_EQ(session.tags.lookup("T"), nullptr);
 }
@@ -554,7 +554,7 @@ TEST(TokenStream, compoundLiteralBraceDoesNotScopeTags) {
     TokenStream ts { [&]() { return tokens[i++]; }, session, grammar };
     session.expectInitializerBrace();
     ts.nextToken();
-    session.tags.declare("T", { TagKind::Struct, type::incompleteRecord() });
+    session.tags.declare("T", TagKind::Struct);
     ts.nextToken();
     EXPECT_NE(session.tags.lookupInCurrentScope("T"), nullptr);
 }

@@ -1,10 +1,11 @@
 #ifndef TAGTABLE_H_
 #define TAGTABLE_H_
 
-#include <map>
-#include <string>
+#include <string_view>
+#include <unordered_map>
 #include <vector>
 
+#include "scanner/NameIntern.h"
 #include "types/Type.h"
 
 namespace scanner {
@@ -19,9 +20,11 @@ struct Tag {
 
 class TagTable {
 public:
-    Tag* lookup(const std::string& name);
-    Tag* lookupInCurrentScope(const std::string& name);
-    Tag& declare(const std::string& name, Tag tag);
+    explicit TagTable(NameIntern& intern);
+
+    Tag* lookup(std::string_view name);
+    Tag* lookupInCurrentScope(std::string_view name);
+    Tag& declare(std::string_view name, TagKind kind);
 
     void enterScope();
     void leaveScope();
@@ -31,12 +34,13 @@ public:
 
 private:
     struct Scope {
-        std::map<std::string, Tag> tags;
+        std::unordered_map<int, Tag> tags;
         bool prototype { false };
     };
 
+    NameIntern& intern_;
     std::vector<Scope> scopes_ { Scope {} };
-    std::map<std::string, Tag> pending_;
+    std::unordered_map<int, Tag> pending_;
 };
 
 } // namespace scanner

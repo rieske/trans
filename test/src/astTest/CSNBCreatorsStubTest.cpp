@@ -115,7 +115,7 @@ TEST(CSNBCreators, knrStubsReportOnSink) {
 enum class ForInit { None, Expression, Declaration };
 
 std::vector<const char*> forProductionRhs(ForInit init, bool clause, bool increment, const char* end) {
-    std::vector<const char*> rhs { "<for_kw>", "(" };
+    std::vector<const char*> rhs { "for", "<cond_open>" };
     if (init == ForInit::Expression) {
         rhs.push_back("<exp>");
         rhs.push_back(";");
@@ -222,7 +222,7 @@ void expectStatementCloneBound(const parser::Grammar& grammar,
 void expectIfElseCloneBound(const parser::Grammar& grammar,
         const ast::ContextualSyntaxNodeBuilder& builder, const char* lhs, const char* end) {
     const auto* prod = production(grammar, lhs,
-            { "<if_kw>", "(", "<exp>", "<substat_open>", "<matched>", "<else_kw>", end });
+            { "if", "<cond_open>", "<exp>", "<substat_open>", "<matched>", "<else_kw>", end });
     ASSERT_NE(prod, nullptr) << lhs;
     scanner::LexicalSession session;
     ast::AbstractSyntaxTreeBuilderContext context { session };
@@ -262,11 +262,11 @@ TEST(CSNBCreators, matchedUnmatchedStatementClonesAreRegistered) {
     };
     for (const auto& clone : clones) {
         expectStatementCloneBound(grammar, builder, clone.iteration,
-                { "<while_kw>", "(", "<exp>", "<substat_open>", clone.end }, 3, false);
+                { "while", "<cond_open>", "<exp>", "<substat_open>", clone.end }, 3, false);
         expectStatementCloneBound(grammar, builder, clone.iteration,
                 { "<do_kw>", clone.end, "<do_while_kw>", "(", "<exp>", ")", ";" }, 5, false);
         expectStatementCloneBound(grammar, builder, clone.selection,
-                { "<switch_kw>", "(", "<exp>", "<substat_open>", clone.end }, 3, true);
+                { "switch", "<cond_open>", "<exp>", "<substat_open>", clone.end }, 3, true);
         expectStatementCloneBound(grammar, builder, clone.labeled,
                 { "case", "<conditional_exp>", ":", clone.end }, 2, true);
         expectIfElseCloneBound(grammar, builder, clone.selection, clone.end);

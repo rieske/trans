@@ -22,19 +22,10 @@ ParseEnvironment ParseEnvironment::nestedIn(const ParseEnvironment& enclosing) {
     return ParseEnvironment { enclosing.session_, enclosing };
 }
 
-namespace {
-
-type::Type incompleteTag(scanner::TagKind kind) {
-    return kind == scanner::TagKind::Enum ? type::incompleteEnum()
-                                          : type::incompleteRecord(kind == scanner::TagKind::Union);
-}
-
-} // namespace
-
 std::optional<type::Type> ParseEnvironment::referenceTag(const std::string& name, scanner::TagKind kind) {
     scanner::Tag* tag = session_.tags.lookup(name);
     if (!tag) {
-        tag = &session_.tags.declare(name, { kind, incompleteTag(kind) });
+        tag = &session_.tags.declare(name, kind);
     }
     if (tag->kind != kind) {
         return std::nullopt;
@@ -46,13 +37,13 @@ std::optional<type::Type> ParseEnvironment::hideTag(const std::string& name, sca
     if (session_.tags.lookupInCurrentScope(name)) {
         return std::nullopt;
     }
-    return session_.tags.declare(name, { kind, incompleteTag(kind) }).type;
+    return session_.tags.declare(name, kind).type;
 }
 
 ParseEnvironment::TagDefinition ParseEnvironment::beginTagDefinition(const std::string& name, scanner::TagKind kind) {
     scanner::Tag* tag = session_.tags.lookupInCurrentScope(name);
     if (!tag) {
-        tag = &session_.tags.declare(name, { kind, incompleteTag(kind) });
+        tag = &session_.tags.declare(name, kind);
     }
     if (tag->kind != kind) {
         return TagDefinition::WrongKind;
@@ -65,9 +56,8 @@ ParseEnvironment::TagDefinition ParseEnvironment::beginTagDefinition(const std::
 }
 
 void ParseEnvironment::declareTag(const std::string& name) {
-    const scanner::TagKind kind = session_.tags.lookup(name)->kind;
-    if (kind != scanner::TagKind::Enum && !session_.tags.lookupInCurrentScope(name)) {
-        session_.tags.declare(name, { kind, incompleteTag(kind) });
+    if (!session_.tags.lookupInCurrentScope(name)) {
+        session_.tags.declare(name, session_.tags.lookup(name)->kind);
     }
 }
 

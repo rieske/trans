@@ -9,6 +9,7 @@
 
 #include <stack>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace scanner {
@@ -85,7 +86,7 @@ struct LexicalSession {
     IdentifierTable names { intern };
     ParseTypeTable types { intern };
     EnumConstantRegistry enums { intern };
-    TagTable tags;
+    TagTable tags { intern };
     RecordPacked recordPacked;
     PendingTransparentUnion transparentUnion;
 
@@ -116,10 +117,6 @@ struct LexicalSession {
         types.leaveScope();
     }
     void openBrace(BraceFrame kind) {
-        if (initializerBraceNext_) {
-            kind = BraceFrame::Initializer;
-        }
-        initializerBraceNext_ = false;
         braces_.push_back(kind);
         if (kind == BraceFrame::Block) {
             enterBlock();
@@ -144,6 +141,7 @@ struct LexicalSession {
     }
     bool inInitializer() const { return !braces_.empty() && braces_.back() == BraceFrame::Initializer; }
     void expectInitializerBrace() { initializerBraceNext_ = true; }
+    bool takeExpectedInitializerBrace() { return std::exchange(initializerBraceNext_, false); }
     void endDeclarators() {
         names.clearPendingParameterShadows();
         types.clearPending();

@@ -63,7 +63,7 @@ private:
 
     struct SpecifierLookahead {
         enum class Op { None, OpenBlock, OpenInitializer, OpenRecord, OpenEnumBody, Close, EndDeclarators };
-        Op consume(const scanner::Token& token, bool inInitializer);
+        Op consume(const scanner::Token& token, bool inInitializer, bool initializerExpected);
     private:
         enum class State { None, AfterEnum, AfterEnumTag, AfterRecord, AfterRecordTag };
         State state_ { State::None };

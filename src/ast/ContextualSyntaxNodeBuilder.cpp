@@ -136,7 +136,7 @@ void beginTagDefinition(AbstractSyntaxTreeBuilderContext& context, const Termina
     }
 }
 
-void pushTagReference(AbstractSyntaxTreeBuilderContext& context, const TerminalSymbol& tag, scanner::TagKind kind) {
+void pushRecordReference(AbstractSyntaxTreeBuilderContext& context, const TerminalSymbol& tag, scanner::TagKind kind) {
     auto type = context.environment().referenceTag(tag.value, kind);
     if (!type) {
         type = context.environment().hideTag(tag.value, kind);
@@ -476,8 +476,9 @@ ContextualSyntaxNodeBuilder::ContextualSyntaxNodeBuilder(const parser::Grammar& 
     int s_stat = grammar.symbolId("<stat>");
     int s_compound_stat = grammar.symbolId("<compound_stat>");
     int s_jump_stat = grammar.symbolId("<jump_stat>");
-    int s_if = grammar.symbolId("<if_kw>");
-    bind(s_if, { grammar.symbolId("if") }, enterScope);
+    int s_if = grammar.symbolId("if");
+    int s_cond_open = grammar.symbolId("<cond_open>");
+    bind(s_cond_open, { s_open_paren }, enterScope);
     int s_substat_open = grammar.symbolId("<substat_open>");
     bind(s_substat_open, { s_close_paren }, enterScope);
     int s_else = grammar.symbolId("<else_kw>");
@@ -486,12 +487,11 @@ ContextualSyntaxNodeBuilder::ContextualSyntaxNodeBuilder(const parser::Grammar& 
     int s_labeled_stat_matched = grammar.symbolId("<labeled_stat_matched>");
     int s_labeled_stat_unmatched = grammar.symbolId("<labeled_stat_unmatched>");
     bindBoth(s_matched, s_unmatched,
-            { s_if, s_open_paren, s_exp, s_substat_open, s_matched, s_else, s_matched },
+            { s_if, s_cond_open, s_exp, s_substat_open, s_matched, s_else, s_matched },
             scopedStatement<ifElseStatement>);
-    bind(s_unmatched, { s_if, s_open_paren, s_exp, s_substat_open, s_stat }, scopedStatement<ifStatement>);
-    int s_switch = grammar.symbolId("<switch_kw>");
-    bind(s_switch, { grammar.symbolId("switch") }, enterScope);
-    bindBoth(s_matched, s_unmatched, { s_switch, s_open_paren, s_exp, s_substat_open, s_matched },
+    bind(s_unmatched, { s_if, s_cond_open, s_exp, s_substat_open, s_stat }, scopedStatement<ifStatement>);
+    int s_switch = grammar.symbolId("switch");
+    bindBoth(s_matched, s_unmatched, { s_switch, s_cond_open, s_exp, s_substat_open, s_matched },
             scopedStatement<switchStatement>);
     bind(s_matched, { s_labeled_stat_matched }, doNothing);
     bind(s_unmatched, { s_labeled_stat_unmatched }, doNothing);
@@ -552,16 +552,13 @@ ContextualSyntaxNodeBuilder::ContextualSyntaxNodeBuilder(const parser::Grammar& 
     bind(s_unmatched, { s_iteration_stat_unmatched }, doNothing);
 
     int s_while = grammar.symbolId("while");
-    int s_while_kw = grammar.symbolId("<while_kw>");
     int s_do = grammar.symbolId("<do_kw>");
     int s_do_while = grammar.symbolId("<do_while_kw>");
-    int s_for = grammar.symbolId("<for_kw>");
-    bind(s_while_kw, { s_while }, enterScope);
+    int s_for = grammar.symbolId("for");
     bind(s_do, { grammar.symbolId("do") }, enterStatementAndBodyScopes);
     bind(s_do_while, { s_while }, nextScope);
-    bind(s_for, { grammar.symbolId("for") }, enterScope);
     bindBoth(s_iteration_stat_matched, s_iteration_stat_unmatched,
-            { s_while_kw, s_open_paren, s_exp, s_substat_open, s_matched }, scopedStatement<whileLoopStatement>);
+            { s_while, s_cond_open, s_exp, s_substat_open, s_matched }, scopedStatement<whileLoopStatement>);
     bindBoth(s_iteration_stat_matched, s_iteration_stat_unmatched,
             { s_do, s_matched, s_do_while, s_open_paren, s_exp, s_close_paren, s_semicolon },
             scopedStatement<doWhileLoopStatement>, 1);
@@ -571,7 +568,7 @@ ContextualSyntaxNodeBuilder::ContextualSyntaxNodeBuilder(const parser::Grammar& 
     };
     int s_decl_for = grammar.symbolId("<decl>");
     auto forRhs = [&](ForInitKind init, bool clause, bool increment) {
-        std::vector<int> rhs { s_for, s_open_paren };
+        std::vector<int> rhs { s_for, s_cond_open };
         if (init == ForInitKind::Expression) {
             rhs.push_back(s_exp);
             rhs.push_back(s_semicolon);
@@ -665,7 +662,12 @@ ContextualSyntaxNodeBuilder::ContextualSyntaxNodeBuilder(const parser::Grammar& 
     bind(s_enum_spec, { s_enum_kw, s_id_for_enum }, [](AbstractSyntaxTreeBuilderContext& context) {
                 auto tag = context.popTerminal();
                 context.popTerminal(); // enum
-                pushTagReference(context, tag, scanner::TagKind::Enum);
+                auto type = context.environment().referenceTag(tag.value, scanner::TagKind::Enum);
+                if (!type) {
+                    context.error(tag.context, wrongKindOfTag(tag));
+                    return;
+                }
+                context.pushTypeSpecifier(TypeSpecifier { *type, tag.value });
             });
 
     // --- struct / union ---
@@ -744,7 +746,7 @@ ContextualSyntaxNodeBuilder::ContextualSyntaxNodeBuilder(const parser::Grammar& 
                 context.popStructMemberList(); // no body
                 context.popStructDeclaratorList();
                 context.environment().session().recordPacked.abandon();
-                pushTagReference(context, tag, recordKind(isUnion));
+                pushRecordReference(context, tag, recordKind(isUnion));
             });
 
     bind(s_struct_declarator, { s_declarator }, [](AbstractSyntaxTreeBuilderContext& context) {
