@@ -47,7 +47,7 @@ public:
     diag::Sink& sink() const;
     void error(const translation_unit::Context& where, std::string message);
     void fail() { failed_ = true; }
-    void deferError(const translation_unit::Context& where, std::string message);
+    void deferError(const translation_unit::Context& where, std::string message) { deferredError_ = { where, std::move(message) }; }
     void dropDeferredError() { deferredError_.reset(); }
     void reportDeferredError();
     bool failed() const { return failed_; }

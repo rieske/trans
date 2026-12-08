@@ -51,7 +51,7 @@ void finalizeRecordDefinition(type::Type& record, SemanticAnalysisVisitor& visit
     if (!record.isRecord() || record.isCompleteRecord()) {
         return;
     }
-    auto specs = type::memberSpecs(record);
+    auto specs = record.getMemberSpecs();
     for (auto& spec : specs) {
         const auto& vlas = visitor.vlaTable();
         visitVariableBounds(spec.type, visitor, vlas);

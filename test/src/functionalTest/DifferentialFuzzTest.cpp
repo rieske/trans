@@ -80,6 +80,7 @@ const int watchedCount = sizeof watched / sizeof *watched;
         const std::string n = "(" + constant(0) + ") % 13u + 1u";
         out += "  { char kd[" + n + "]; printf(\"%lu %lu \", (unsigned long)sizeof kd, (unsigned long)(" + n + ")); }\n";
         out += packedRecord();
+        out += semaBoundRecord();
         out += scopedTagBlock(fileTag);
         const int statementCount = between(10, 30);
         for (int i = 0; i < statementCount; ++i) {
@@ -401,6 +402,14 @@ const int watchedCount = sizeof watched / sizeof *watched;
         return "  { " + declaration + " " + record.stores + "printf(\"%lu %lu" + record.format
                 + " \", (unsigned long)sizeof(struct PR), (unsigned long)__builtin_offsetof(struct PR, "
                 + record.last + ")" + record.values + "); }\n";
+    }
+
+    std::string semaBoundRecord() {
+        const Members record = members("sb");
+        return "  { struct SB { unsigned u; char a[sizeof watched / sizeof *watched]; unsigned : "
+                + std::to_string(between(1, 31)) + "; " + record.body + "} sb; " + record.stores + "printf(\"%lu %lu"
+                + record.format + " \", (unsigned long)sizeof(struct SB), (unsigned long)((char *)&sb."
+                + record.last + " - (char *)&sb)" + record.values + "); }\n";
     }
 
     std::string constant(int depth) {

@@ -306,7 +306,6 @@ Type unionType(const std::vector<std::pair<std::string, Type>>& members = {});
 // Union: all members at offset 0; size is the max member stride. packed: alignment 1.
 const char* completeUnion(Type& unionType, const std::vector<MemberSpec>& members,
         bool packed = false);
-std::vector<MemberSpec> memberSpecs(const Type& record);
 bool sameRecordContent(const Type& record, const Type& other);
 const char* relayoutFromMemberSpecs(Type& record, const std::vector<MemberSpec>& specs);
 
