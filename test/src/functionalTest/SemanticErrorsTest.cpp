@@ -1603,6 +1603,22 @@ world";
         ":3: error: redefinition of `struct S`",
     },
     SemanticErrorCase{
+        "structTagRedefinedWithoutAZeroWidthBitField",
+        R"prg(
+            struct A { int b : 3; int : 0; int d : 2; };
+            struct A { int b : 3; int d : 2; };
+        )prg",
+        ":3: error: redefinition of `struct A`",
+    },
+    SemanticErrorCase{
+        "structTagRedefinedWithoutAnUnnamedBitField",
+        R"prg(
+            struct A { char c; int : 4; int d; };
+            struct A { char c; int d; };
+        )prg",
+        ":3: error: redefinition of `struct A`",
+    },
+    SemanticErrorCase{
         "bareUnionDeclarationOfAStructTagInTheSameScope",
         R"prg(
             struct U { int a; };

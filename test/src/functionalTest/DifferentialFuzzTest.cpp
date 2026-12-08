@@ -378,8 +378,11 @@ const int watchedCount = sizeof watched / sizeof *watched;
 
     std::string scopedTagLoop() {
         const Members inner = members("gf");
+        const Members body = members("gb");
         return "  for (struct GF { " + inner.body + "} gf = { 0 }, *gfp = &gf; gfp; gfp = 0) { " + inner.stores
-                + "printf(\"%lu" + inner.format + " \", (unsigned long)sizeof gf" + inner.values + "); }\n";
+                + "printf(\"%lu" + inner.format + " \", (unsigned long)sizeof gf" + inner.values + "); }\n"
+                + "  for (struct GF { " + inner.body + "} *gfp = 0; !gfp; gfp = (void *)1) printf(\"%lu \", "
+                + "(unsigned long)sizeof(struct GF { " + body.body + "}));\n";
     }
 
     std::string packedRecord() {

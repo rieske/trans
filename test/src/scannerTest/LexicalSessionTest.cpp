@@ -607,3 +607,15 @@ TEST(LexicalSession, endDeclaratorsClearsPendingPrototypeTags) {
     session.openBrace(BraceFrame::Block);
     EXPECT_EQ(session.tags.lookup("T"), nullptr);
 }
+
+TEST(LexicalSession, endDeclaratorsInsideARecordBodyKeepsPendingPrototypeTags) {
+    LexicalSession session;
+    session.tags.enterPrototype();
+    session.tags.declare("T", { TagKind::Struct, type::incompleteRecord() });
+    session.tags.leavePrototype(true);
+    session.openBrace(BraceFrame::Record);
+    session.endDeclarators();
+    session.closeBrace();
+    session.openBrace(BraceFrame::Block);
+    EXPECT_NE(session.tags.lookup("T"), nullptr);
+}

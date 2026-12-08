@@ -177,17 +177,17 @@
 <stat>                      : <matched>
                             | <unmatched>
                             ;
-<matched>                   : <if_kw> '(' <exp> ')' <matched> 'else' <matched>
-                            | <switch_kw> '(' <exp> ')' <matched>
+<matched>                   : <if_kw> '(' <exp> <substat_open> <matched> <else_kw> <matched>
+                            | <switch_kw> '(' <exp> <substat_open> <matched>
                             | <labeled_stat_matched>
                             | <iteration_stat_matched>
                             | <exp_stat>
                             | <compound_stat>
                             | <jump_stat>
                             ;
-<unmatched>                 : <if_kw> '(' <exp> ')' <stat>
-                            | <if_kw> '(' <exp> ')' <matched> 'else' <unmatched>
-                            | <switch_kw> '(' <exp> ')' <unmatched>
+<unmatched>                 : <if_kw> '(' <exp> <substat_open> <stat>
+                            | <if_kw> '(' <exp> <substat_open> <matched> <else_kw> <unmatched>
+                            | <switch_kw> '(' <exp> <substat_open> <unmatched>
                             | <labeled_stat_unmatched>
                             | <iteration_stat_unmatched>
                             ;
@@ -211,35 +211,35 @@
 <block_item>                : <decl>
                             | <stat>
                             ;
-<iteration_stat_matched>    : <while_kw> '(' <exp> ')' <matched>
-                            | <do_kw> <matched> 'while' '(' <exp> ')' ';'
-                            | <for_kw> '(' <exp> ';' <exp> ';' <exp> ')' <matched>
-                            | <for_kw> '(' <exp> ';' <exp> ';' ')' <matched>
-                            | <for_kw> '(' <exp> ';'   ';' <exp> ')' <matched>
-                            | <for_kw> '(' <exp> ';'   ';' ')' <matched>
-                            | <for_kw> '(' ';' <exp> ';' <exp> ')' <matched>
-                            | <for_kw> '(' ';' <exp> ';'   ')' <matched>
-                            | <for_kw> '(' ';' ';' <exp> ')' <matched>
-                            | <for_kw> '(' ';' ';' ')' <matched>
-                            | <for_kw> '(' <decl> <exp> ';' <exp> ')' <matched>
-                            | <for_kw> '(' <decl> <exp> ';' ')' <matched>
-                            | <for_kw> '(' <decl> ';' <exp> ')' <matched>
-                            | <for_kw> '(' <decl> ';' ')' <matched>
+<iteration_stat_matched>    : <while_kw> '(' <exp> <substat_open> <matched>
+                            | <do_kw> <matched> <do_while_kw> '(' <exp> ')' ';'
+                            | <for_kw> '(' <exp> ';' <exp> ';' <exp> <substat_open> <matched>
+                            | <for_kw> '(' <exp> ';' <exp> ';' <substat_open> <matched>
+                            | <for_kw> '(' <exp> ';'   ';' <exp> <substat_open> <matched>
+                            | <for_kw> '(' <exp> ';'   ';' <substat_open> <matched>
+                            | <for_kw> '(' ';' <exp> ';' <exp> <substat_open> <matched>
+                            | <for_kw> '(' ';' <exp> ';'   <substat_open> <matched>
+                            | <for_kw> '(' ';' ';' <exp> <substat_open> <matched>
+                            | <for_kw> '(' ';' ';' <substat_open> <matched>
+                            | <for_kw> '(' <decl> <exp> ';' <exp> <substat_open> <matched>
+                            | <for_kw> '(' <decl> <exp> ';' <substat_open> <matched>
+                            | <for_kw> '(' <decl> ';' <exp> <substat_open> <matched>
+                            | <for_kw> '(' <decl> ';' <substat_open> <matched>
                             ;
-<iteration_stat_unmatched>  : <while_kw> '(' <exp> ')' <unmatched>
-                            | <do_kw> <unmatched> 'while' '(' <exp> ')' ';'
-                            | <for_kw> '(' <exp> ';' <exp> ';' <exp> ')' <unmatched>
-                            | <for_kw> '(' <exp> ';' <exp> ';' ')' <unmatched>
-                            | <for_kw> '(' <exp> ';'   ';' <exp> ')' <unmatched>
-                            | <for_kw> '(' <exp> ';'   ';' ')' <unmatched>
-                            | <for_kw> '(' ';' <exp> ';' <exp> ')' <unmatched>
-                            | <for_kw> '(' ';' <exp> ';'   ')' <unmatched>
-                            | <for_kw> '(' ';' ';' <exp> ')' <unmatched>
-                            | <for_kw> '(' ';' ';' ')' <unmatched>
-                            | <for_kw> '(' <decl> <exp> ';' <exp> ')' <unmatched>
-                            | <for_kw> '(' <decl> <exp> ';' ')' <unmatched>
-                            | <for_kw> '(' <decl> ';' <exp> ')' <unmatched>
-                            | <for_kw> '(' <decl> ';' ')' <unmatched>
+<iteration_stat_unmatched>  : <while_kw> '(' <exp> <substat_open> <unmatched>
+                            | <do_kw> <unmatched> <do_while_kw> '(' <exp> ')' ';'
+                            | <for_kw> '(' <exp> ';' <exp> ';' <exp> <substat_open> <unmatched>
+                            | <for_kw> '(' <exp> ';' <exp> ';' <substat_open> <unmatched>
+                            | <for_kw> '(' <exp> ';'   ';' <exp> <substat_open> <unmatched>
+                            | <for_kw> '(' <exp> ';'   ';' <substat_open> <unmatched>
+                            | <for_kw> '(' ';' <exp> ';' <exp> <substat_open> <unmatched>
+                            | <for_kw> '(' ';' <exp> ';'   <substat_open> <unmatched>
+                            | <for_kw> '(' ';' ';' <exp> <substat_open> <unmatched>
+                            | <for_kw> '(' ';' ';' <substat_open> <unmatched>
+                            | <for_kw> '(' <decl> <exp> ';' <exp> <substat_open> <unmatched>
+                            | <for_kw> '(' <decl> <exp> ';' <substat_open> <unmatched>
+                            | <for_kw> '(' <decl> ';' <exp> <substat_open> <unmatched>
+                            | <for_kw> '(' <decl> ';' <substat_open> <unmatched>
                             ;
 <if_kw>                     : 'if'
                             ;
@@ -250,6 +250,12 @@
 <do_kw>                     : 'do'
                             ;
 <for_kw>                    : 'for'
+                            ;
+<substat_open>              : ')'
+                            ;
+<else_kw>                   : 'else'
+                            ;
+<do_while_kw>               : 'while'
                             ;
 <jump_stat>                 : 'goto' 'id' ';'
                             | 'continue' ';'

@@ -22,14 +22,29 @@ std::vector<Enumerator> specEnumerators(const DeclarationSpecifiers& specs) {
     return {};
 }
 
-void enterStatementScope(AbstractSyntaxTreeBuilderContext& context) {
+void enterScope(AbstractSyntaxTreeBuilderContext& context) {
     context.environment().session().enterBlock();
+}
+
+void nextScope(AbstractSyntaxTreeBuilderContext& context) {
+    context.environment().session().leaveBlock();
+    context.environment().session().enterBlock();
+}
+
+void enterStatementAndBodyScopes(AbstractSyntaxTreeBuilderContext& context) {
+    enterScope(context);
+    enterScope(context);
+}
+
+void leaveStatementScopes(AbstractSyntaxTreeBuilderContext& context) {
+    context.environment().session().leaveBlock();
+    context.environment().session().leaveBlock();
 }
 
 template<void (*Statement)(AbstractSyntaxTreeBuilderContext&)>
 void scopedStatement(AbstractSyntaxTreeBuilderContext& context) {
     Statement(context);
-    context.environment().session().leaveBlock();
+    leaveStatementScopes(context);
 }
 
 enum class ForInitKind { None, Expression, Declaration };
@@ -60,7 +75,7 @@ void bindForLoop(Register&& registerFor, Rhs&& forRhs) {
     registerFor(forRhs(Init, HasClause, HasIncrement),
             [](AbstractSyntaxTreeBuilderContext& context) {
                 forLoop(context, Init, HasClause, HasIncrement);
-                context.environment().session().leaveBlock();
+                leaveStatementScopes(context);
             });
 }
 
@@ -462,17 +477,21 @@ ContextualSyntaxNodeBuilder::ContextualSyntaxNodeBuilder(const parser::Grammar& 
     int s_compound_stat = grammar.symbolId("<compound_stat>");
     int s_jump_stat = grammar.symbolId("<jump_stat>");
     int s_if = grammar.symbolId("<if_kw>");
-    bind(s_if, { grammar.symbolId("if") }, enterStatementScope);
+    bind(s_if, { grammar.symbolId("if") }, enterScope);
+    int s_substat_open = grammar.symbolId("<substat_open>");
+    bind(s_substat_open, { s_close_paren }, enterScope);
+    int s_else = grammar.symbolId("<else_kw>");
+    bind(s_else, { grammar.symbolId("else") }, nextScope);
     int s_colon = grammar.symbolId(":");
     int s_labeled_stat_matched = grammar.symbolId("<labeled_stat_matched>");
     int s_labeled_stat_unmatched = grammar.symbolId("<labeled_stat_unmatched>");
     bindBoth(s_matched, s_unmatched,
-            { s_if, s_open_paren, s_exp, s_close_paren, s_matched, grammar.symbolId("else"), s_matched },
+            { s_if, s_open_paren, s_exp, s_substat_open, s_matched, s_else, s_matched },
             scopedStatement<ifElseStatement>);
-    bind(s_unmatched, { s_if, s_open_paren, s_exp, s_close_paren, s_stat }, scopedStatement<ifStatement>);
+    bind(s_unmatched, { s_if, s_open_paren, s_exp, s_substat_open, s_stat }, scopedStatement<ifStatement>);
     int s_switch = grammar.symbolId("<switch_kw>");
-    bind(s_switch, { grammar.symbolId("switch") }, enterStatementScope);
-    bindBoth(s_matched, s_unmatched, { s_switch, s_open_paren, s_exp, s_close_paren, s_matched },
+    bind(s_switch, { grammar.symbolId("switch") }, enterScope);
+    bindBoth(s_matched, s_unmatched, { s_switch, s_open_paren, s_exp, s_substat_open, s_matched },
             scopedStatement<switchStatement>);
     bind(s_matched, { s_labeled_stat_matched }, doNothing);
     bind(s_unmatched, { s_labeled_stat_unmatched }, doNothing);
@@ -535,14 +554,16 @@ ContextualSyntaxNodeBuilder::ContextualSyntaxNodeBuilder(const parser::Grammar& 
     int s_while = grammar.symbolId("while");
     int s_while_kw = grammar.symbolId("<while_kw>");
     int s_do = grammar.symbolId("<do_kw>");
+    int s_do_while = grammar.symbolId("<do_while_kw>");
     int s_for = grammar.symbolId("<for_kw>");
-    bind(s_while_kw, { s_while }, enterStatementScope);
-    bind(s_do, { grammar.symbolId("do") }, enterStatementScope);
-    bind(s_for, { grammar.symbolId("for") }, enterStatementScope);
+    bind(s_while_kw, { s_while }, enterScope);
+    bind(s_do, { grammar.symbolId("do") }, enterStatementAndBodyScopes);
+    bind(s_do_while, { s_while }, nextScope);
+    bind(s_for, { grammar.symbolId("for") }, enterScope);
     bindBoth(s_iteration_stat_matched, s_iteration_stat_unmatched,
-            { s_while_kw, s_open_paren, s_exp, s_close_paren, s_matched }, scopedStatement<whileLoopStatement>);
+            { s_while_kw, s_open_paren, s_exp, s_substat_open, s_matched }, scopedStatement<whileLoopStatement>);
     bindBoth(s_iteration_stat_matched, s_iteration_stat_unmatched,
-            { s_do, s_matched, s_while, s_open_paren, s_exp, s_close_paren, s_semicolon },
+            { s_do, s_matched, s_do_while, s_open_paren, s_exp, s_close_paren, s_semicolon },
             scopedStatement<doWhileLoopStatement>, 1);
 
     auto registerFor = [&](const std::vector<int>& prod, Creator creator) {
@@ -566,7 +587,7 @@ ContextualSyntaxNodeBuilder::ContextualSyntaxNodeBuilder(const parser::Grammar& 
         if (increment) {
             rhs.push_back(s_exp);
         }
-        rhs.push_back(s_close_paren);
+        rhs.push_back(s_substat_open);
         rhs.push_back(s_matched);
         return rhs;
     };

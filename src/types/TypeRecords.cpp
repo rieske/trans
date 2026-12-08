@@ -95,13 +95,12 @@ bool Type::isPacked() const {
 
 bool sameRecordContent(const Type& record, const Type& other) {
     return record.isUnion() == other.isUnion() && record.isPacked() == other.isPacked()
-            && std::ranges::equal(record.getMembers(), other.getMembers(),
-                    [](const Type::Member& a, const Type::Member& b) {
-                        const auto width = [](const Type::Member& m) { return m.bitField ? m.bitField->width : -1; };
-                        return a.name == b.name && width(a) == width(b)
-                                && (a.name.empty() && a.type->isRecord() && b.type->isRecord()
-                                                ? sameRecordContent(*a.type, *b.type)
-                                                : a.type->sameQualifiedType(*b.type));
+            && std::ranges::equal(record.getMemberSpecs(), other.getMemberSpecs(),
+                    [](const MemberSpec& a, const MemberSpec& b) {
+                        return a.name == b.name && a.bitWidth == b.bitWidth
+                                && (a.name.empty() && a.type.isRecord() && b.type.isRecord()
+                                                ? sameRecordContent(a.type, b.type)
+                                                : a.type.sameQualifiedType(b.type));
                     });
 }
 
@@ -159,6 +158,15 @@ const std::vector<Type::Member>& Type::getMembers() const {
         return empty;
     }
     return b->members;
+}
+
+const std::vector<MemberSpec>& Type::getMemberSpecs() const {
+    const auto* b = body();
+    if (!b) {
+        static const std::vector<MemberSpec> empty;
+        return empty;
+    }
+    return b->memberSpecs;
 }
 
 std::optional<MemberPath> lookupMemberPath(const Type& record, const std::string& name) {

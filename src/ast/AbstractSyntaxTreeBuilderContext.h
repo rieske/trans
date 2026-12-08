@@ -47,7 +47,6 @@ public:
     diag::Sink& sink() const;
     void error(const translation_unit::Context& where, std::string message);
     void fail() { failed_ = true; }
-    // Holds until the declaration being parsed turns out not to be bare.
     void deferError(const translation_unit::Context& where, std::string message);
     void dropDeferredError() { deferredError_.reset(); }
     void reportDeferredError();

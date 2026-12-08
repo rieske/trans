@@ -33,16 +33,10 @@ public:
 
     scanner::LexicalSession& session() { return session_; }
 
-    // `struct S` with no body: the innermost visible tag, else a new one in the current scope.
-    // Empty when the visible tag is of another kind.
     std::optional<type::Type> referenceTag(const std::string& name, scanner::TagKind kind);
     enum class TagDefinition { Started, WrongKind, Redefinition };
-    // `union S` with an outer `struct S`: a new tag in the current scope, unless S is already there.
     std::optional<type::Type> hideTag(const std::string& name, scanner::TagKind kind);
-    // `struct S {`: the tag of the current scope, declared here unless already there.
-    // A complete record may be defined again; the caller compares the content.
     TagDefinition beginTagDefinition(const std::string& name, scanner::TagKind kind);
-    // `struct S;`: hides any outer S. Follows the reference to S. `enum E;` stays a reference.
     void declareTag(const std::string& name);
 
     void defineTypedef(const std::string& name, type::Type type);

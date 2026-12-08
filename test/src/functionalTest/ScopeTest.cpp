@@ -449,6 +449,16 @@ TEST(Compiler, parameterTagReachesTheBodyOfAFunctionReturningAFunctionPointer) {
     program.runAndExpect("3 4 7");
 }
 
+TEST(Compiler, parameterTagReachesTheBodyPastARecordInTheReturnedParameterList) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        int g(struct U { int b; } *q) { return q->b; }
+        int (*f(struct T { int a; } *p))(struct U { int b; } *q) { struct T t = { 3 }; printf("%d %d ", t.a, p->a); return g; }
+        int main(void) { struct { int a; } u = { 4 }; struct { int b; } w = { 7 }; printf("%d", f((void *)&u)((void *)&w)); return 0; }
+    )prg"};
+    program.compile();
+    program.runAndExpect("3 4 7");
+}
+
 TEST(Compiler, bareEnumDeclarationRefersToTheVisibleEnum) {
     SourceProgram program{R"prg(int printf(const char *, ...);
         enum E { A, B = 0x100000000 };
@@ -490,6 +500,25 @@ TEST(Compiler, tagsDefinedInStatementHeadersEndWithTheStatement) {
     )prg"};
     program.compile();
     program.runAndExpect("51117 7");
+}
+
+TEST(Compiler, tagsDefinedInSubstatementsEndWithTheSubstatement) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        struct S { long l; };
+        int main(void) {
+            int r = 0, q = 0, n = 0;
+            for (struct S { int a; } s = { 0 }; s.a < 1; s.a++) r += sizeof(struct S { char c[5]; });
+            while (sizeof(struct S { char c[7]; }) == 7 && r < 6) r += sizeof(struct S { char c; });
+            switch (sizeof(struct S { int a[3]; })) case 12: r += sizeof(struct S { char c[4]; });
+            if (r == 0) q = sizeof(struct S { char c[3]; }); else q = sizeof(struct S);
+            if (sizeof(struct S { char c[9]; }) == 9) q += sizeof(struct S { char c[2]; }); else q = 0;
+            do q += sizeof(struct S { char c[20]; }); while (++n < 2 && sizeof(struct S) != 8);
+            printf("%d %d %d %d", r, q, n, (int)sizeof(struct S));
+            return 0;
+        }
+    )prg"};
+    program.compile();
+    program.runAndExpect("10 30 1 8");
 }
 
 TEST(Compiler, typedefShadowedInAForHeaderIsATypeAfterTheLoop) {

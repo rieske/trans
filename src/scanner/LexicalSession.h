@@ -143,12 +143,13 @@ struct LexicalSession {
         }
     }
     bool inInitializer() const { return !braces_.empty() && braces_.back() == BraceFrame::Initializer; }
-    // A compound literal's `{` follows `)`, which the token stream cannot tell from a block's.
     void expectInitializerBrace() { initializerBraceNext_ = true; }
     void endDeclarators() {
         names.clearPendingParameterShadows();
         types.clearPending();
-        tags.clearPending();
+        if (braces_.empty() || braces_.back() != BraceFrame::Record) {
+            tags.clearPending();
+        }
     }
 
     LexicalSession() {

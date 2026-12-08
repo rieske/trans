@@ -42,7 +42,6 @@ public:
     // Untagged record body (complete or tentative): C11 anonymous member.
     // Uses the stored TypeSpecifier name, not a reconstructed spelling.
     bool isUntaggedRecordBody() const;
-    // Exactly `struct S` or `enum E`: as a whole declaration, it declares the tag.
     bool isBareTagReference() const;
     // type_name form: identity when a single unqualified spec, otherwise the
     // resolved type with that spec's name (empty when several specs combine).

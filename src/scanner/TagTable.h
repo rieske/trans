@@ -17,7 +17,6 @@ struct Tag {
     bool defined { false };
 };
 
-// Struct, union and enum tags share one namespace. Record and enum bodies are not scopes.
 class TagTable {
 public:
     Tag* lookup(const std::string& name);
@@ -26,9 +25,8 @@ public:
 
     void enterScope();
     void leaveScope();
-    // The outermost prototype of a function declarator hands its tags to the next block.
     void enterPrototype();
-    void leavePrototype(bool function);
+    void leavePrototype(bool forBody);
     void clearPending();
 
 private:

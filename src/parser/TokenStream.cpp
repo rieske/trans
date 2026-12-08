@@ -47,7 +47,6 @@ constexpr std::string_view kTypeRestarts[] = {
 
 } // namespace
 
-// A `{` after `=`, or after `{` or `,` inside an initializer, is an initializer brace.
 TokenStream::SpecifierLookahead::Op TokenStream::SpecifierLookahead::consume(const scanner::Token& token,
         bool inInitializer) {
     const bool afterAssign = afterAssign_;

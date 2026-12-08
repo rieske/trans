@@ -38,10 +38,10 @@ void TagTable::enterPrototype() {
     scopes_.push_back({ {}, true });
 }
 
-void TagTable::leavePrototype(bool function) {
+void TagTable::leavePrototype(bool forBody) {
     auto tags = std::move(scopes_.back().tags);
     scopes_.pop_back();
-    if (function && !scopes_.back().prototype) {
+    if (forBody && !scopes_.back().prototype) {
         pending_ = std::move(tags);
     }
 }
