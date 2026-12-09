@@ -75,10 +75,6 @@ TokenStream::SpecifierLookahead::Op TokenStream::SpecifierLookahead::consume(con
     if (token.lexeme == "}") {
         return Op::Close;
     }
-    if (token.lexeme == ";") {
-        state_ = State::None;
-        return Op::EndDeclarators;
-    }
     if (state_ == State::AfterEnum && token.cls == scanner::TokenClass::Id) {
         state_ = State::AfterEnumTag;
         return Op::None;
@@ -261,9 +257,6 @@ scanner::Token TokenStream::consume() {
         break;
     case SpecifierLookahead::Op::Close:
         session_.closeBrace();
-        break;
-    case SpecifierLookahead::Op::EndDeclarators:
-        session_.endDeclarators();
         break;
     case SpecifierLookahead::Op::None:
         break;

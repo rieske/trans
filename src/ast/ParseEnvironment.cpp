@@ -83,7 +83,7 @@ void ParseEnvironment::maybeDefineParameter(const FormalArgument& argument) {
     if (argument.arrayConstraintError()) {
         return;
     }
-    session_.types.addPending(argument.getName(), argument.adjustedType());
+    session_.types.add(argument.getName(), argument.adjustedType());
 }
 
 std::optional<type::Type> ParseEnvironment::lookupObject(const std::string& name) const {
@@ -262,7 +262,7 @@ void ParseEnvironment::maybeRegisterParameterShadow(const std::string& name) {
     if (name.empty() || !lookupTypedef(name)) {
         return;
     }
-    session_.names.addPendingParameterShadow(name);
+    session_.names.addIdentifierShadow(name);
 }
 
 } // namespace ast

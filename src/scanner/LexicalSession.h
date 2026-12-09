@@ -102,12 +102,6 @@ struct LexicalSession {
         enums.enterScope();
         tags.enterScope();
     }
-    void enterStatementScope() {
-        names.clearPendingParameterShadows();
-        types.clearPending();
-        tags.clearPending();
-        enterBlock();
-    }
     void leaveBlock() {
         names.leaveScope();
         types.leaveScope();
@@ -122,9 +116,23 @@ struct LexicalSession {
         names.leaveScope();
         types.leaveScope();
     }
+    void enterPrototype() {
+        enterBlock();
+        ++openPrototypes_;
+    }
+    void leavePrototype(bool forBody) {
+        --openPrototypes_;
+        Prototype prototype { names.takeScope(), types.takeScope(), enums.takeScope(), tags.takeScope() };
+        if (forBody && openPrototypes_ == 0) {
+            bodyPrototype_ = std::move(prototype);
+        }
+    }
+    void beginFunctionBody() { functionBodyNext_ = true; }
     void openBrace(BraceFrame kind) {
         braces_.push_back(kind);
-        if (kind == BraceFrame::Block) {
+        if (kind == BraceFrame::Block && std::exchange(functionBodyNext_, false)) {
+            enterFunctionBody();
+        } else if (kind == BraceFrame::Block) {
             enterBlock();
         } else if (kind == BraceFrame::Record) {
             enterRecord();
@@ -148,13 +156,6 @@ struct LexicalSession {
     bool inInitializer() const { return !braces_.empty() && braces_.back() == BraceFrame::Initializer; }
     void expectInitializerBrace() { initializerBraceNext_ = true; }
     bool takeExpectedInitializerBrace() { return std::exchange(initializerBraceNext_, false); }
-    void endDeclarators() {
-        names.clearPendingParameterShadows();
-        types.clearPending();
-        if (braces_.empty() || braces_.back() != BraceFrame::Record) {
-            tags.clearPending();
-        }
-    }
 
     LexicalSession() {
         names.addTypedef("_Float32", type::floating());
@@ -169,8 +170,26 @@ struct LexicalSession {
     LexicalSession& operator=(LexicalSession&&) = delete;
 
 private:
+    struct Prototype {
+        IdentifierTable::Scope names;
+        ParseTypeTable::Scope types;
+        EnumConstantRegistry::Scope enums;
+        TagTable::Scope tags;
+    };
+
+    void enterFunctionBody() {
+        Prototype prototype = std::exchange(bodyPrototype_, {});
+        names.enterScope(std::move(prototype.names));
+        types.enterScope(std::move(prototype.types));
+        enums.enterScope(std::move(prototype.enums));
+        tags.enterScope(std::move(prototype.tags));
+    }
+
     std::vector<BraceFrame> braces_;
     bool initializerBraceNext_ { false };
+    Prototype bodyPrototype_;
+    int openPrototypes_ { 0 };
+    bool functionBodyNext_ { false };
 };
 
 } // namespace scanner

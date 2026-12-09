@@ -23,6 +23,8 @@ struct ClosedEnumBody {
 // Open bodies are pushed by EnumBody `{` and popped by endEnumDefinition, not by `}`.
 class EnumConstantRegistry {
 public:
+    using Scope = std::unordered_map<int, type::IntegerConstant>;
+
     explicit EnumConstantRegistry(NameIntern& intern);
 
     void add(const std::string& name, type::IntegerConstant value);
@@ -31,8 +33,9 @@ public:
     bool contains(std::string_view name) const;
     bool containsInCurrentScope(std::string_view name) const;
 
-    void enterScope();
+    void enterScope(Scope scope = {});
     void leaveScope();
+    Scope takeScope();
 
     void openBody();
     std::optional<type::IntegerConstant> nextInCurrentBody() const;
@@ -49,7 +52,7 @@ private:
     };
 
     NameIntern& intern_;
-    std::vector<std::unordered_map<int, type::IntegerConstant>> scopes_ { {} };
+    std::vector<Scope> scopes_ { {} };
     std::vector<OpenEnumBody> bodies_;
 };
 

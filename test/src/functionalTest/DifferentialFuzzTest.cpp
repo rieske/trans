@@ -57,7 +57,7 @@ const struct Watched watched[] = { { &vg0, sizeof vg0, "vg0" }, { &vg1, sizeof v
 const int watchedCount = sizeof watched / sizeof *watched;
 )";
         const Members fileTag = members("gt");
-        out += "struct GT { " + fileTag.body + "} gt;\n" + scopedTagFunction() + "int main(void) {\n";
+        out += "struct GT { " + fileTag.body + "} gt;\n" + scopedTagFunction() + prototypeScopeFunction() + "int main(void) {\n";
         for (int i = 0; i < variableCount; ++i) {
             const std::string type = choose({ "unsigned", "unsigned long", "unsigned char", "unsigned short",
                     "signed char", "short", "int" });
@@ -83,6 +83,7 @@ const int watchedCount = sizeof watched / sizeof *watched;
         out += semaBoundRecord();
         out += scopedTagBlock(fileTag);
         out += scopedStatement();
+        out += "  printf(\"%ld \", prototypeScope());\n";
         const int statementCount = between(10, 30);
         for (int i = 0; i < statementCount; ++i) {
             out += statement(0);
@@ -385,6 +386,26 @@ const int watchedCount = sizeof watched / sizeof *watched;
                 + "printf(\"%lu" + inner.format + " \", (unsigned long)sizeof gf" + inner.values + "); }\n"
                 + "  for (struct GF { " + inner.body + "} *gfp = 0; !gfp; gfp = (void *)1) printf(\"%lu \", "
                 + "(unsigned long)sizeof(struct GF { " + body.body + "}));\n";
+    }
+
+    std::string prototypeScopeFunction() {
+        const std::string a = std::to_string(between(0, 1000));
+        const std::string b = std::to_string(between(0, 1000));
+        const std::string functions[] = {
+            "long ps(long fe_t, struct PS { long a; } *p) { fe_t += p->a; return fe_t; }\n"
+                    "long prototypeScope(void) { struct { long a; } x = { " + b + " }; return ps(" + a + ", (void *)&x); }\n",
+            "long ps(long (*cb)(long fe_t), long y) { fe_t z = FE1; return y + z + (cb != 0); }\n"
+                    "long prototypeScope(void) { return ps(0, " + a + "); }\n",
+            "void ps(enum PSE { PSB = " + a + " } e);\ntypedef long PSB;\n"
+                    "long prototypeScope(void) { PSB x = " + b + "; return (long)sizeof x + x; }\n",
+            "long ps(enum PSE { PSB = " + a + " } e) { return PSB + e; }\n"
+                    "long prototypeScope(void) { return ps(" + b + "); }\n",
+            "static long psv;\nlong (*ps(long a))(long (*cb)(long fe_t)) { fe_t z = FE1; psv = a + z; return 0; }\n"
+                    "long prototypeScope(void) { ps(" + a + "); return psv; }\n",
+            "long ps(enum PSE { PSB = " + a + " } e) { char c[PSB + 1]; __typeof__(c) d; return (long)sizeof d + e; }\n"
+                    "long prototypeScope(void) { return ps(" + b + "); }\n",
+        };
+        return functions[between(0, 5)];
     }
 
     std::string scopedStatement() {

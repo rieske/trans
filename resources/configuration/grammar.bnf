@@ -4,10 +4,12 @@
 <external_decl>             : <function_definition>
                             | <decl>
                             ;
-<function_definition>       : <decl_specs> <declarator> <decl_list> <compound_stat>
-                            |              <declarator> <decl_list> <compound_stat>
-                            | <decl_specs> <declarator> <compound_stat>
-                            |              <declarator> <compound_stat>
+<function_definition>       : <decl_specs> <definition_declarator> <decl_list> <compound_stat>
+                            |              <definition_declarator> <decl_list> <compound_stat>
+                            | <decl_specs> <definition_declarator> <compound_stat>
+                            |              <definition_declarator> <compound_stat>
+                            ;
+<definition_declarator>     : <declarator>
                             ;
 <decl>                      : <decl_specs> <init_declarator_list> ';'
                             | <decl_specs> ';'
@@ -111,7 +113,7 @@
                             | <direct_declarator> '[' <type_qualifier_list> <conditional_exp> ']'
                             | <direct_declarator> <param_open> <param_type_list> ')'
                             | <direct_declarator> '(' <id_list> ')'
-                            | <direct_declarator> '('       ')'
+                            | <direct_declarator> <param_open> ')'
                             ;
 <pointer>                   : '*' <type_qualifier_list>
                             | '*'

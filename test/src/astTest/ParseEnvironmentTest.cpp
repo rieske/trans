@@ -355,14 +355,15 @@ TEST(ParseEnvironment, defineObjectIsBraceScoped) {
     EXPECT_TRUE(restored->equivalentTo(type::signedInteger()));
 }
 
-TEST(ParseEnvironment, maybeRegisterParameterShadowPending) {
+TEST(ParseEnvironment, maybeRegisterParameterShadowHidesTheTypedefUntilThePrototypeEnds) {
     LexicalSession session;
     ParseEnvironment env{session};
     env.defineTypedef("T", type::signedInteger());
+    session.enterPrototype();
     env.maybeRegisterParameterShadow("T");
-    EXPECT_FALSE(session.names.isIdentifierShadow("T"));
-    session.enterBlock();
     EXPECT_TRUE(session.names.isIdentifierShadow("T"));
+    session.leavePrototype(false);
+    EXPECT_FALSE(session.names.isIdentifierShadow("T"));
 }
 
 TEST(ParseEnvironment, maybeRegisterParameterShadowNoopsForEmptyOrUnknown) {
@@ -674,34 +675,38 @@ TEST(ParseEnvironment, typeOfGitShapedDerefMemberPlus) {
     EXPECT_TRUE(gitShapeType->equivalentTo(type::signedInteger()));
 }
 
-TEST(ParseEnvironment, parameterPendingIsVisibleThenCleared) {
+TEST(ParseEnvironment, parameterIsVisibleUntilItsPrototypeEnds) {
     LexicalSession session;
     ParseEnvironment env{session};
     FormalArgument arg {
             DeclarationSpecifiers { TypeSpecifier { type::signedInteger(), "int" } },
             namedDeclarator("n") };
+    session.enterPrototype();
     env.maybeDefineParameter(arg);
-    auto pending = env.typeOf(IdentifierExpression { "n", translation_unit::Context { "t", 1 } });
-    ASSERT_TRUE(pending.has_value());
-    EXPECT_TRUE(pending->equivalentTo(type::signedInteger()));
+    auto parameter = env.typeOf(IdentifierExpression { "n", translation_unit::Context { "t", 1 } });
+    ASSERT_TRUE(parameter.has_value());
+    EXPECT_TRUE(parameter->equivalentTo(type::signedInteger()));
 
-    session.endDeclarators();
+    session.leavePrototype(false);
     EXPECT_FALSE(env.lookupObject("n").has_value());
     EXPECT_FALSE(env.typeOf(IdentifierExpression { "n", translation_unit::Context { "t", 1 } }).has_value());
 }
 
-TEST(ParseEnvironment, parameterPendingFlushesOnEnterBlock) {
+TEST(ParseEnvironment, parameterReachesTheFunctionBody) {
     LexicalSession session;
     ParseEnvironment env{session};
     FormalArgument arg {
             DeclarationSpecifiers { TypeSpecifier { type::signedInteger(), "int" } },
             namedDeclarator("n") };
+    session.enterPrototype();
     env.maybeDefineParameter(arg);
-    session.enterBlock();
+    session.leavePrototype(true);
+    session.beginFunctionBody();
+    session.openBrace(scanner::BraceFrame::Block);
     auto body = env.lookupObject("n");
     ASSERT_TRUE(body.has_value());
     EXPECT_TRUE(body->equivalentTo(type::signedInteger()));
-    session.leaveBlock();
+    session.closeBrace();
     EXPECT_FALSE(env.lookupObject("n").has_value());
 }
 

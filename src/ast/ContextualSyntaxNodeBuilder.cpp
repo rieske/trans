@@ -23,12 +23,20 @@ std::vector<Enumerator> specEnumerators(const DeclarationSpecifiers& specs) {
 }
 
 void enterScope(AbstractSyntaxTreeBuilderContext& context) {
-    context.environment().session().enterStatementScope();
+    context.environment().session().enterBlock();
 }
 
 void nextScope(AbstractSyntaxTreeBuilderContext& context) {
     context.environment().session().leaveBlock();
-    context.environment().session().enterStatementScope();
+    context.environment().session().enterBlock();
+}
+
+template<void (*Declarator)(AbstractSyntaxTreeBuilderContext&)>
+void prototypedDeclarator(AbstractSyntaxTreeBuilderContext& context) {
+    Declarator(context);
+    auto declarator = context.popDirectDeclarator();
+    context.environment().session().leavePrototype(declarator->innermostFunctionDeclarator() == declarator.get());
+    context.pushDirectDeclarator(std::move(declarator));
 }
 
 void enterStatementAndBodyScopes(AbstractSyntaxTreeBuilderContext& context) {
@@ -222,16 +230,10 @@ ContextualSyntaxNodeBuilder::ContextualSyntaxNodeBuilder(const parser::Grammar& 
     bind(s_direct_declarator, { s_direct_declarator, s_open_bracket, s_type_qualifier_list, s_conditional_exp, s_close_bracket }, arrayDeclaratorQualified);
     int s_param_open = grammar.symbolId("<param_open>");
     bind(s_param_open, { s_open_paren }, [](AbstractSyntaxTreeBuilderContext& context) {
-        context.environment().session().tags.enterPrototype();
+        context.environment().session().enterPrototype();
     });
-    bind(s_direct_declarator, { s_direct_declarator, s_param_open, s_param_type_list, s_close_paren }, [](AbstractSyntaxTreeBuilderContext& context) {
-        functionDeclarator(context);
-        auto declarator = context.popDirectDeclarator();
-        context.environment().session().tags.leavePrototype(
-                declarator->innermostFunctionDeclarator() == declarator.get());
-        context.pushDirectDeclarator(std::move(declarator));
-    });
-    bind(s_direct_declarator, { s_direct_declarator, s_open_paren, s_close_paren }, noargFunctionDeclarator);
+    bind(s_direct_declarator, { s_direct_declarator, s_param_open, s_param_type_list, s_close_paren }, prototypedDeclarator<functionDeclarator>);
+    bind(s_direct_declarator, { s_direct_declarator, s_param_open, s_close_paren }, prototypedDeclarator<noargFunctionDeclarator>);
 
     int s_pointer = grammar.symbolId("<pointer>" );
     bind(s_pointer, { grammar.symbolId("*"), s_type_qualifier_list }, qualifiedPointer);
@@ -264,11 +266,11 @@ ContextualSyntaxNodeBuilder::ContextualSyntaxNodeBuilder(const parser::Grammar& 
     bind(s_direct_abstract_declarator, { s_direct_abstract_declarator, s_open_bracket, s_type_qualifier_list, s_conditional_exp, s_close_bracket }, arrayDeclaratorQualified);
     bind(s_direct_abstract_declarator, { s_open_bracket, s_type_qualifier_list, s_conditional_exp, s_close_bracket }, abstractArrayOnlyQualifiedSized);
     bind(s_direct_abstract_declarator, { s_direct_abstract_declarator, s_param_open, s_param_type_list, s_close_paren }, [](AbstractSyntaxTreeBuilderContext& context) {
-        context.environment().session().tags.leavePrototype(false);
+        context.environment().session().leavePrototype(false);
         functionDeclarator(context);
     });
     bind(s_direct_abstract_declarator, { s_param_open, s_param_type_list, s_close_paren }, [](AbstractSyntaxTreeBuilderContext& context) {
-        context.environment().session().tags.leavePrototype(false);
+        context.environment().session().leavePrototype(false);
         abstractFuncOnly(context);
     });
     bind(s_direct_abstract_declarator, { s_direct_abstract_declarator, s_open_paren, s_close_paren }, noargFunctionDeclarator);
@@ -531,12 +533,16 @@ ContextualSyntaxNodeBuilder::ContextualSyntaxNodeBuilder(const parser::Grammar& 
     bind(s_compound_stat, { s_open_brace, s_block_item_list, s_close_brace }, blockItemListCompound);
     bind(s_compound_stat, { s_open_brace, s_close_brace }, emptyCompound);
 
+    int s_definition_declarator = grammar.symbolId("<definition_declarator>");
+    bind(s_definition_declarator, { s_declarator }, [](AbstractSyntaxTreeBuilderContext& context) {
+        context.environment().session().beginFunctionBody();
+    });
     int s_function_definition = grammar.symbolId("<function_definition>");
-    bind(s_function_definition, { s_decl_specs, s_declarator, s_compound_stat }, functionDefinition);
-    bind(s_function_definition, { s_declarator, s_compound_stat }, defaultReturnTypeFunctionDefinition);
+    bind(s_function_definition, { s_decl_specs, s_definition_declarator, s_compound_stat }, functionDefinition);
+    bind(s_function_definition, { s_definition_declarator, s_compound_stat }, defaultReturnTypeFunctionDefinition);
     // K&R definitions: `int f(a) int a; { ... }` (parameter decls between declarator and body).
-    bind(s_function_definition, { s_decl_specs, s_declarator, s_decl_list, s_compound_stat }, knrStyleFunctionDefinitions);
-    bind(s_function_definition, { s_declarator, s_decl_list, s_compound_stat }, knrStyleFunctionDefinitions);
+    bind(s_function_definition, { s_decl_specs, s_definition_declarator, s_decl_list, s_compound_stat }, knrStyleFunctionDefinitions);
+    bind(s_function_definition, { s_definition_declarator, s_decl_list, s_compound_stat }, knrStyleFunctionDefinitions);
 
     int s_external_decl = grammar.symbolId("<external_decl>");
     bind(s_external_decl, { s_function_definition }, doNothing);

@@ -391,10 +391,13 @@ TEST(TokenStream, commaRestartsTypePositionForTypedefName) {
     ASSERT_EQ(ts.getCurrentToken().lexeme, "size_t");
 }
 
-TEST(TokenStream, pendingParameterShadowFlushesOnBrace) {
+TEST(TokenStream, functionBodyBraceAdoptsTheParameterShadow) {
     scanner::LexicalSession session;
     session.names.addTypedef("T", type::signedInteger());
-    session.names.addPendingParameterShadow("T");
+    session.enterPrototype();
+    session.names.addIdentifierShadow("T");
+    session.leavePrototype(true);
+    session.beginFunctionBody();
     std::vector<scanner::Token> tokens {
         {"{", "{", {"f", 1}},
         {"typedef_name", "T", {"f", 1}},
@@ -406,18 +409,20 @@ TEST(TokenStream, pendingParameterShadowFlushesOnBrace) {
     const Grammar grammar = streamGrammar();
     TokenStream ts { [&]() { return tokens[i++]; }, session, grammar };
     ASSERT_EQ(tokenKindName(ts.getCurrentToken()), "{");
-    ts.nextToken(); // consume `{`, flush pending into new scope
+    ts.nextToken();
     ASSERT_EQ(tokenKindName(ts.getCurrentToken()), "id"); // shadowed
     ASSERT_EQ(tokenKindName(ts.nextToken()), "}");
     ASSERT_EQ(tokenKindName(ts.nextToken()), "typedef_name"); // pop restores type
 }
 
-TEST(TokenStream, pendingParameterShadowClearedOnSemicolon) {
+TEST(TokenStream, blockBraceWithoutAFunctionHeadKeepsTheTypedef) {
     scanner::LexicalSession session;
     session.names.addTypedef("T", type::signedInteger());
-    session.names.addPendingParameterShadow("T");
+    session.enterPrototype();
+    session.names.addIdentifierShadow("T");
+    session.leavePrototype(true);
     std::vector<scanner::Token> tokens {
-        {";", ";", {"f", 1}},
+        {"{", "{", {"f", 1}},
         {"typedef_name", "T", {"f", 1}},
         {"id", "x", {"f", 1}},
         {";", ";", {"f", 1}},
@@ -425,8 +430,8 @@ TEST(TokenStream, pendingParameterShadowClearedOnSemicolon) {
     int i = 0;
     const Grammar grammar = streamGrammar();
     TokenStream ts { [&]() { return tokens[i++]; }, session, grammar };
-    ASSERT_EQ(tokenKindName(ts.getCurrentToken()), ";");
-    ts.nextToken(); // clear pending
+    ASSERT_EQ(tokenKindName(ts.getCurrentToken()), "{");
+    ts.nextToken();
     ASSERT_EQ(tokenKindName(ts.getCurrentToken()), "typedef_name");
     ASSERT_EQ(ts.getCurrentToken().lexeme, "T");
 }
