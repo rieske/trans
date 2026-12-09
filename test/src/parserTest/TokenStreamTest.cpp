@@ -415,27 +415,6 @@ TEST(TokenStream, functionBodyBraceAdoptsTheParameterShadow) {
     ASSERT_EQ(tokenKindName(ts.nextToken()), "typedef_name"); // pop restores type
 }
 
-TEST(TokenStream, blockBraceWithoutAFunctionHeadKeepsTheTypedef) {
-    scanner::LexicalSession session;
-    session.names.addTypedef("T", type::signedInteger());
-    session.enterPrototype();
-    session.names.addIdentifierShadow("T");
-    session.leavePrototype(true);
-    std::vector<scanner::Token> tokens {
-        {"{", "{", {"f", 1}},
-        {"typedef_name", "T", {"f", 1}},
-        {"id", "x", {"f", 1}},
-        {";", ";", {"f", 1}},
-    };
-    int i = 0;
-    const Grammar grammar = streamGrammar();
-    TokenStream ts { [&]() { return tokens[i++]; }, session, grammar };
-    ASSERT_EQ(tokenKindName(ts.getCurrentToken()), "{");
-    ts.nextToken();
-    ASSERT_EQ(tokenKindName(ts.getCurrentToken()), "typedef_name");
-    ASSERT_EQ(ts.getCurrentToken().lexeme, "T");
-}
-
 TEST(TokenStream, braceScopePopsParseType) {
     scanner::LexicalSession session;
     session.types.add("x", type::signedInteger());

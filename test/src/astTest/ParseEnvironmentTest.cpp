@@ -355,24 +355,20 @@ TEST(ParseEnvironment, defineObjectIsBraceScoped) {
     EXPECT_TRUE(restored->equivalentTo(type::signedInteger()));
 }
 
-TEST(ParseEnvironment, maybeRegisterParameterShadowHidesTheTypedefUntilThePrototypeEnds) {
+TEST(ParseEnvironment, maybeShadowTypedefHidesATypedef) {
     LexicalSession session;
     ParseEnvironment env{session};
     env.defineTypedef("T", type::signedInteger());
-    session.enterPrototype();
-    env.maybeRegisterParameterShadow("T");
+    env.maybeShadowTypedef("T");
     EXPECT_TRUE(session.names.isIdentifierShadow("T"));
-    session.leavePrototype(false);
-    EXPECT_FALSE(session.names.isIdentifierShadow("T"));
 }
 
-TEST(ParseEnvironment, maybeRegisterParameterShadowNoopsForEmptyOrUnknown) {
+TEST(ParseEnvironment, maybeShadowTypedefNoopsForEmptyOrUnknown) {
     LexicalSession session;
     ParseEnvironment env{session};
     env.defineTypedef("T", type::signedInteger());
-    env.maybeRegisterParameterShadow("");
-    env.maybeRegisterParameterShadow("not_a_typedef");
-    session.enterBlock();
+    env.maybeShadowTypedef("");
+    env.maybeShadowTypedef("not_a_typedef");
     EXPECT_FALSE(session.names.isIdentifierShadow("T"));
     EXPECT_FALSE(session.names.isIdentifierShadow("not_a_typedef"));
 }
@@ -673,41 +669,6 @@ TEST(ParseEnvironment, typeOfGitShapedDerefMemberPlus) {
     auto gitShapeType = env.typeOf(gitShape);
     ASSERT_TRUE(gitShapeType.has_value());
     EXPECT_TRUE(gitShapeType->equivalentTo(type::signedInteger()));
-}
-
-TEST(ParseEnvironment, parameterIsVisibleUntilItsPrototypeEnds) {
-    LexicalSession session;
-    ParseEnvironment env{session};
-    FormalArgument arg {
-            DeclarationSpecifiers { TypeSpecifier { type::signedInteger(), "int" } },
-            namedDeclarator("n") };
-    session.enterPrototype();
-    env.maybeDefineParameter(arg);
-    auto parameter = env.typeOf(IdentifierExpression { "n", translation_unit::Context { "t", 1 } });
-    ASSERT_TRUE(parameter.has_value());
-    EXPECT_TRUE(parameter->equivalentTo(type::signedInteger()));
-
-    session.leavePrototype(false);
-    EXPECT_FALSE(env.lookupObject("n").has_value());
-    EXPECT_FALSE(env.typeOf(IdentifierExpression { "n", translation_unit::Context { "t", 1 } }).has_value());
-}
-
-TEST(ParseEnvironment, parameterReachesTheFunctionBody) {
-    LexicalSession session;
-    ParseEnvironment env{session};
-    FormalArgument arg {
-            DeclarationSpecifiers { TypeSpecifier { type::signedInteger(), "int" } },
-            namedDeclarator("n") };
-    session.enterPrototype();
-    env.maybeDefineParameter(arg);
-    session.leavePrototype(true);
-    session.beginFunctionBody();
-    session.openBrace(scanner::BraceFrame::Block);
-    auto body = env.lookupObject("n");
-    ASSERT_TRUE(body.has_value());
-    EXPECT_TRUE(body->equivalentTo(type::signedInteger()));
-    session.closeBrace();
-    EXPECT_FALSE(env.lookupObject("n").has_value());
 }
 
 TEST(ParseEnvironment, parameterArrayDecaysToPointer) {

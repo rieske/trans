@@ -113,7 +113,7 @@ void parameterDeclaration(AbstractSyntaxTreeBuilderContext& context) {
     auto specs = context.popDeclarationSpecifiers();
     specs.resolveTypeofAtParseTime(context.environment());
     FormalArgument argument { std::move(specs), std::move(declarator) };
-    context.environment().maybeRegisterParameterShadow(argument.getName());
+    context.environment().maybeShadowTypedef(argument.getName());
     context.environment().maybeDefineParameter(argument);
     context.pushFormalArgument(std::move(argument));
 }

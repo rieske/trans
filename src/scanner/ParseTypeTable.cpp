@@ -63,7 +63,7 @@ void ParseTypeTable::leaveScope() {
 
 ParseTypeTable::Scope ParseTypeTable::takeScope() {
     Scope scope = std::move(scopes_.back());
-    scopes_.pop_back();
+    leaveScope();
     return scope;
 }
 

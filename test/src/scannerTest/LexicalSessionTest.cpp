@@ -506,6 +506,20 @@ void declareOneOfEach(LexicalSession& session) {
     session.tags.declare("U", TagKind::Struct);
 }
 
+void keepAPrototypeOfEach(LexicalSession& session) {
+    session.names.addTypedef("T", type::signedInteger());
+    session.enterPrototype();
+    declareOneOfEach(session);
+    session.leavePrototype(true);
+}
+
+void expectAllInCurrentScope(LexicalSession& session) {
+    EXPECT_TRUE(session.names.isIdentifierShadow("T"));
+    EXPECT_TRUE(session.types.containsInCurrentScope("n"));
+    EXPECT_TRUE(session.enums.containsInCurrentScope("B"));
+    EXPECT_NE(session.tags.lookupInCurrentScope("U"), nullptr);
+}
+
 void expectNoneVisible(LexicalSession& session) {
     EXPECT_FALSE(session.names.isIdentifierShadow("T"));
     EXPECT_FALSE(session.types.lookup("n").has_value());
@@ -523,10 +537,7 @@ TEST(LexicalSession, prototypeSeesEnclosingNamesAndEndsWithItsOwn) {
     EXPECT_NE(session.tags.lookup("S"), nullptr);
     EXPECT_EQ(session.tags.lookupInCurrentScope("S"), nullptr);
     declareOneOfEach(session);
-    EXPECT_TRUE(session.names.isIdentifierShadow("T"));
-    EXPECT_TRUE(session.types.containsInCurrentScope("n"));
-    EXPECT_TRUE(session.enums.containsInCurrentScope("B"));
-    EXPECT_NE(session.tags.lookupInCurrentScope("U"), nullptr);
+    expectAllInCurrentScope(session);
     session.leavePrototype(false);
     expectNoneVisible(session);
     EXPECT_TRUE(session.isTypedef("T"));
@@ -534,37 +545,25 @@ TEST(LexicalSession, prototypeSeesEnclosingNamesAndEndsWithItsOwn) {
 
 TEST(LexicalSession, functionBodyAdoptsItsDeclaratorsPrototype) {
     LexicalSession session;
-    session.names.addTypedef("T", type::signedInteger());
-    session.enterPrototype();
-    declareOneOfEach(session);
-    session.leavePrototype(true);
+    keepAPrototypeOfEach(session);
     expectNoneVisible(session);
     session.beginFunctionBody();
     session.openBrace(BraceFrame::Block);
-    EXPECT_TRUE(session.names.isIdentifierShadow("T"));
-    EXPECT_TRUE(session.types.containsInCurrentScope("n"));
-    EXPECT_TRUE(session.enums.containsInCurrentScope("B"));
-    EXPECT_NE(session.tags.lookupInCurrentScope("U"), nullptr);
+    expectAllInCurrentScope(session);
     session.closeBrace();
     expectNoneVisible(session);
 }
 
 TEST(LexicalSession, blockWithoutAFunctionHeadAdoptsNoPrototype) {
     LexicalSession session;
-    session.names.addTypedef("T", type::signedInteger());
-    session.enterPrototype();
-    declareOneOfEach(session);
-    session.leavePrototype(true);
+    keepAPrototypeOfEach(session);
     session.openBrace(BraceFrame::Block);
     expectNoneVisible(session);
 }
 
 TEST(LexicalSession, functionBodyAdoptsAPrototypeOnce) {
     LexicalSession session;
-    session.names.addTypedef("T", type::signedInteger());
-    session.enterPrototype();
-    declareOneOfEach(session);
-    session.leavePrototype(true);
+    keepAPrototypeOfEach(session);
     session.beginFunctionBody();
     session.openBrace(BraceFrame::Block);
     session.closeBrace();

@@ -67,7 +67,7 @@ void EnumConstantRegistry::leaveScope() {
 
 EnumConstantRegistry::Scope EnumConstantRegistry::takeScope() {
     Scope scope = std::move(scopes_.back());
-    scopes_.pop_back();
+    leaveScope();
     return scope;
 }
 

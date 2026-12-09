@@ -59,8 +59,7 @@ void IdentifierTable::leaveScope() {
 
 IdentifierTable::Scope IdentifierTable::takeScope() {
     Scope scope = std::move(scopes_.back());
-    scopes_.pop_back();
-    ++revision_;
+    leaveScope();
     return scope;
 }
 

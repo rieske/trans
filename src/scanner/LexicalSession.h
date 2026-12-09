@@ -82,6 +82,13 @@ enum class BraceFrame { Block, Record, EnumBody, Initializer };
 
 // Not copyable: FA holds a raw pointer to the session.
 struct LexicalSession {
+    struct Prototype {
+        IdentifierTable::Scope names;
+        ParseTypeTable::Scope types;
+        EnumConstantRegistry::Scope enums;
+        TagTable::Scope tags;
+    };
+
     NameIntern intern;
     IdentifierTable names { intern };
     ParseTypeTable types { intern };
@@ -96,11 +103,11 @@ struct LexicalSession {
         return enums.lookup(name, value);
     }
 
-    void enterBlock() {
-        names.enterScope();
-        types.enterScope();
-        enums.enterScope();
-        tags.enterScope();
+    void enterBlock(Prototype prototype = {}) {
+        names.enterScope(std::move(prototype.names));
+        types.enterScope(std::move(prototype.types));
+        enums.enterScope(std::move(prototype.enums));
+        tags.enterScope(std::move(prototype.tags));
     }
     void leaveBlock() {
         names.leaveScope();
@@ -130,10 +137,8 @@ struct LexicalSession {
     void beginFunctionBody() { functionBodyNext_ = true; }
     void openBrace(BraceFrame kind) {
         braces_.push_back(kind);
-        if (kind == BraceFrame::Block && std::exchange(functionBodyNext_, false)) {
-            enterFunctionBody();
-        } else if (kind == BraceFrame::Block) {
-            enterBlock();
+        if (kind == BraceFrame::Block) {
+            enterBlock(std::exchange(functionBodyNext_, false) ? std::exchange(bodyPrototype_, {}) : Prototype {});
         } else if (kind == BraceFrame::Record) {
             enterRecord();
         } else if (kind == BraceFrame::EnumBody) {
@@ -170,21 +175,6 @@ struct LexicalSession {
     LexicalSession& operator=(LexicalSession&&) = delete;
 
 private:
-    struct Prototype {
-        IdentifierTable::Scope names;
-        ParseTypeTable::Scope types;
-        EnumConstantRegistry::Scope enums;
-        TagTable::Scope tags;
-    };
-
-    void enterFunctionBody() {
-        Prototype prototype = std::exchange(bodyPrototype_, {});
-        names.enterScope(std::move(prototype.names));
-        types.enterScope(std::move(prototype.types));
-        enums.enterScope(std::move(prototype.enums));
-        tags.enterScope(std::move(prototype.tags));
-    }
-
     std::vector<BraceFrame> braces_;
     bool initializerBraceNext_ { false };
     Prototype bodyPrototype_;
