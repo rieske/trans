@@ -1,5 +1,7 @@
 #include "IdentifierTable.h"
 
+#include <utility>
+
 namespace scanner {
 
 IdentifierTable::IdentifierTable(NameIntern& intern) :
@@ -43,10 +45,9 @@ std::optional<type::Type> IdentifierTable::lookupTypedef(std::string_view name) 
     return std::nullopt;
 }
 
-void IdentifierTable::enterScope() {
-    scopes_.push_back({});
+void IdentifierTable::enterScope(Scope scope) {
+    scopes_.push_back(std::move(scope));
     ++revision_;
-    flushPendingParameterShadows();
 }
 
 void IdentifierTable::leaveScope() {
@@ -54,6 +55,12 @@ void IdentifierTable::leaveScope() {
         scopes_.pop_back();
         ++revision_;
     }
+}
+
+IdentifierTable::Scope IdentifierTable::takeScope() {
+    Scope scope = std::move(scopes_.back());
+    leaveScope();
+    return scope;
 }
 
 void IdentifierTable::addIdentifierShadow(const std::string& name) {
@@ -79,26 +86,6 @@ bool IdentifierTable::isIdentifierShadow(std::string_view name) const {
         }
     }
     return false;
-}
-
-void IdentifierTable::addPendingParameterShadow(const std::string& name) {
-    const int id = intern_.intern(name);
-    if (id == kNoName) {
-        return;
-    }
-    pendingParameterShadows_.insert(id);
-}
-
-void IdentifierTable::flushPendingParameterShadows() {
-    for (int id : pendingParameterShadows_) {
-        scopes_.back().shadows.insert(id);
-        ++revision_;
-    }
-    pendingParameterShadows_.clear();
-}
-
-void IdentifierTable::clearPendingParameterShadows() {
-    pendingParameterShadows_.clear();
 }
 
 } // namespace scanner

@@ -1625,6 +1625,21 @@ world";
             union U;
         )prg",
         ":3: error: `U` defined as wrong kind of tag",
+    },
+    SemanticErrorCase{
+        "parameterNamedLikeATypedefHidesItFromLaterParameters",
+        R"prg(
+            typedef int T;
+            void f(int T, T x);
+        )prg",
+        ":3: error: unexpected token: T",
+    },
+    SemanticErrorCase{
+        "enumeratorFromTheParametersCannotBeRedeclaredInTheBody",
+        R"prg(
+            int g(enum E { B = 3 } e) { enum F { B = 4 }; return B; }
+        )prg",
+        ":2: error: redefinition of enumerator `B`",
     }
 ), [](const testing::TestParamInfo<SemanticErrorCase> &info) { return std::string{info.param.name}; });
 

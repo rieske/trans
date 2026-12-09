@@ -5,8 +5,10 @@
 #include "IdentifierTable.h"
 #include "NameIntern.h"
 #include "ParseTypeTable.h"
+#include "PrototypeScope.h"
 #include "TagTable.h"
 
+#include <optional>
 #include <stack>
 #include <string_view>
 #include <utility>
@@ -96,17 +98,14 @@ struct LexicalSession {
         return enums.lookup(name, value);
     }
 
-    void enterBlock() {
-        names.enterScope();
-        types.enterScope();
-        enums.enterScope();
-        tags.enterScope();
+    void enterBlock(PrototypeScope scope = {}) {
+        names.enterScope(std::move(scope.names));
+        types.enterScope(std::move(scope.types));
+        enums.enterScope(std::move(scope.enums));
+        tags.enterScope(std::move(scope.tags));
     }
-    void enterStatementScope() {
-        names.clearPendingParameterShadows();
-        types.clearPending();
-        tags.clearPending();
-        enterBlock();
+    PrototypeScope takeScope() {
+        return { names.takeScope(), types.takeScope(), enums.takeScope(), tags.takeScope() };
     }
     void leaveBlock() {
         names.leaveScope();
@@ -122,10 +121,11 @@ struct LexicalSession {
         names.leaveScope();
         types.leaveScope();
     }
+    void beginFunctionBody(PrototypeScope parameters) { functionBody_ = std::move(parameters); }
     void openBrace(BraceFrame kind) {
         braces_.push_back(kind);
         if (kind == BraceFrame::Block) {
-            enterBlock();
+            enterBlock(std::exchange(functionBody_, std::nullopt).value_or(PrototypeScope {}));
         } else if (kind == BraceFrame::Record) {
             enterRecord();
         } else if (kind == BraceFrame::EnumBody) {
@@ -148,13 +148,6 @@ struct LexicalSession {
     bool inInitializer() const { return !braces_.empty() && braces_.back() == BraceFrame::Initializer; }
     void expectInitializerBrace() { initializerBraceNext_ = true; }
     bool takeExpectedInitializerBrace() { return std::exchange(initializerBraceNext_, false); }
-    void endDeclarators() {
-        names.clearPendingParameterShadows();
-        types.clearPending();
-        if (braces_.empty() || braces_.back() != BraceFrame::Record) {
-            tags.clearPending();
-        }
-    }
 
     LexicalSession() {
         names.addTypedef("_Float32", type::floating());
@@ -171,6 +164,7 @@ struct LexicalSession {
 private:
     std::vector<BraceFrame> braces_;
     bool initializerBraceNext_ { false };
+    std::optional<PrototypeScope> functionBody_;
 };
 
 } // namespace scanner

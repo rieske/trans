@@ -20,27 +20,21 @@ struct Tag {
 
 class TagTable {
 public:
+    using Scope = std::unordered_map<int, Tag>;
+
     explicit TagTable(NameIntern& intern);
 
     Tag* lookup(std::string_view name);
     Tag* lookupInCurrentScope(std::string_view name);
     Tag& declare(std::string_view name, TagKind kind);
 
-    void enterScope();
+    void enterScope(Scope scope = {});
     void leaveScope();
-    void enterPrototype();
-    void leavePrototype(bool forBody);
-    void clearPending();
+    Scope takeScope();
 
 private:
-    struct Scope {
-        std::unordered_map<int, Tag> tags;
-        bool prototype { false };
-    };
-
     NameIntern& intern_;
     std::vector<Scope> scopes_ { Scope {} };
-    std::unordered_map<int, Tag> pending_;
 };
 
 } // namespace scanner

@@ -231,28 +231,6 @@ TEST(EnumConstantRegistry, innerHidesOuterAndRestores) {
     EXPECT_EQ(type::toHostLong(v), 1);
 }
 
-TEST(IdentifierTable, pendingParameterShadowFlushesOnScope) {
-    NameIntern intern;
-    IdentifierTable reg { intern };
-    reg.addTypedef("T", type::signedInteger());
-    reg.addPendingParameterShadow("T");
-    EXPECT_FALSE(reg.isIdentifierShadow("T"));
-    reg.enterScope();
-    EXPECT_TRUE(reg.isIdentifierShadow("T"));
-    reg.leaveScope();
-    EXPECT_FALSE(reg.isIdentifierShadow("T"));
-}
-
-TEST(IdentifierTable, pendingParameterShadowClearedWithoutFlush) {
-    NameIntern intern;
-    IdentifierTable reg { intern };
-    reg.addTypedef("T", type::signedInteger());
-    reg.addPendingParameterShadow("T");
-    reg.clearPendingParameterShadows();
-    reg.enterScope();
-    EXPECT_FALSE(reg.isIdentifierShadow("T"));
-}
-
 TEST(ParseTypeTable, addLookupAndLastWins) {
     NameIntern intern;
     ParseTypeTable types { intern };
@@ -265,29 +243,6 @@ TEST(ParseTypeTable, addLookupAndLastWins) {
     ASSERT_TRUE(t.has_value());
     EXPECT_TRUE(t->equivalentTo(type::unsignedInteger()));
     EXPECT_FALSE(types.lookup("missing").has_value());
-}
-
-TEST(ParseTypeTable, pendingVisibleThenCleared) {
-    NameIntern intern;
-    ParseTypeTable types { intern };
-    types.addPending("n", type::signedInteger());
-    auto pending = types.lookup("n");
-    ASSERT_TRUE(pending.has_value());
-    EXPECT_TRUE(pending->equivalentTo(type::signedInteger()));
-    types.clearPending();
-    EXPECT_FALSE(types.lookup("n").has_value());
-}
-
-TEST(ParseTypeTable, pendingFlushesIntoScope) {
-    NameIntern intern;
-    ParseTypeTable types { intern };
-    types.addPending("n", type::signedInteger());
-    types.enterScope();
-    auto t = types.lookup("n");
-    ASSERT_TRUE(t.has_value());
-    EXPECT_TRUE(t->equivalentTo(type::signedInteger()));
-    types.leaveScope();
-    EXPECT_FALSE(types.lookup("n").has_value());
 }
 
 TEST(ParseTypeTable, braceScopesAndExtraLeaveKeepsRoot) {
@@ -332,15 +287,6 @@ TEST(LexicalSession, enterBlockHopsTypedefsAndParseTypes) {
     ASSERT_TRUE(outerObject.has_value());
     EXPECT_TRUE(outerTypedef->equivalentTo(type::signedInteger()));
     EXPECT_TRUE(outerObject->equivalentTo(type::signedInteger()));
-}
-
-TEST(LexicalSession, endDeclaratorsClearsPendingParameterShadows) {
-    LexicalSession session;
-    session.names.addTypedef("T", type::signedInteger());
-    session.names.addPendingParameterShadow("T");
-    session.endDeclarators();
-    session.enterBlock();
-    EXPECT_FALSE(session.names.isIdentifierShadow("T"));
 }
 
 TEST(LexicalSession, enterBlockSharesShadowAndParseTypeFrames) {
@@ -533,59 +479,6 @@ TEST(TagTable, extraLeaveScopeKeepsFileScopeTags) {
     EXPECT_NE(tags.lookupInCurrentScope("S"), nullptr);
 }
 
-TEST(TagTable, prototypeSeesEnclosingTagsAndDeclaresItsOwn) {
-    NameIntern intern;
-    TagTable tags { intern };
-    tags.declare("S", TagKind::Struct);
-    tags.enterPrototype();
-    EXPECT_NE(tags.lookup("S"), nullptr);
-    EXPECT_EQ(tags.lookupInCurrentScope("S"), nullptr);
-    tags.declare("T", TagKind::Struct);
-    tags.leavePrototype(false);
-    EXPECT_EQ(tags.lookup("T"), nullptr);
-}
-
-TEST(TagTable, functionPrototypeTagsMoveIntoTheNextBlock) {
-    NameIntern intern;
-    TagTable tags { intern };
-    tags.enterPrototype();
-    tags.declare("T", TagKind::Struct);
-    tags.leavePrototype(true);
-    EXPECT_EQ(tags.lookup("T"), nullptr);
-    tags.enterScope();
-    EXPECT_NE(tags.lookupInCurrentScope("T"), nullptr);
-    tags.leaveScope();
-    EXPECT_EQ(tags.lookup("T"), nullptr);
-    tags.enterScope();
-    EXPECT_EQ(tags.lookup("T"), nullptr);
-}
-
-TEST(TagTable, clearPendingDropsFunctionPrototypeTags) {
-    NameIntern intern;
-    TagTable tags { intern };
-    tags.enterPrototype();
-    tags.declare("T", TagKind::Struct);
-    tags.leavePrototype(true);
-    tags.clearPending();
-    tags.enterScope();
-    EXPECT_EQ(tags.lookup("T"), nullptr);
-}
-
-TEST(TagTable, nestedPrototypeTagsDoNotReachTheBody) {
-    NameIntern intern;
-    TagTable tags { intern };
-    tags.enterPrototype();
-    tags.enterPrototype();
-    tags.declare("T", TagKind::Struct);
-    tags.leavePrototype(true);
-    EXPECT_EQ(tags.lookup("T"), nullptr);
-    tags.declare("U", TagKind::Struct);
-    tags.leavePrototype(true);
-    tags.enterScope();
-    EXPECT_EQ(tags.lookup("T"), nullptr);
-    EXPECT_NE(tags.lookupInCurrentScope("U"), nullptr);
-}
-
 TEST(LexicalSession, blockBraceScopesTagsRecordAndEnumBracesDoNot) {
     LexicalSession session;
     session.openBrace(BraceFrame::Block);
@@ -604,24 +497,68 @@ TEST(LexicalSession, blockBraceScopesTagsRecordAndEnumBracesDoNot) {
     EXPECT_EQ(session.tags.lookup("E"), nullptr);
 }
 
-TEST(LexicalSession, endDeclaratorsClearsPendingPrototypeTags) {
-    LexicalSession session;
-    session.tags.enterPrototype();
-    session.tags.declare("T", TagKind::Struct);
-    session.tags.leavePrototype(true);
-    session.endDeclarators();
-    session.openBrace(BraceFrame::Block);
-    EXPECT_EQ(session.tags.lookup("T"), nullptr);
+namespace {
+
+void declareOneOfEach(LexicalSession& session) {
+    session.names.addIdentifierShadow("T");
+    session.types.add("n", type::signedInteger());
+    session.enums.add("B", type::fromHostLong(3));
+    session.tags.declare("U", TagKind::Struct);
 }
 
-TEST(LexicalSession, endDeclaratorsInsideARecordBodyKeepsPendingPrototypeTags) {
+PrototypeScope scopeOfEach(LexicalSession& session) {
+    session.names.addTypedef("T", type::signedInteger());
+    session.enterBlock();
+    declareOneOfEach(session);
+    return session.takeScope();
+}
+
+void expectAllInCurrentScope(LexicalSession& session) {
+    EXPECT_TRUE(session.names.isIdentifierShadow("T"));
+    EXPECT_TRUE(session.types.containsInCurrentScope("n"));
+    EXPECT_TRUE(session.enums.containsInCurrentScope("B"));
+    EXPECT_NE(session.tags.lookupInCurrentScope("U"), nullptr);
+}
+
+void expectNoneVisible(LexicalSession& session) {
+    EXPECT_FALSE(session.names.isIdentifierShadow("T"));
+    EXPECT_FALSE(session.types.lookup("n").has_value());
+    EXPECT_FALSE(session.isEnumerator("B"));
+    EXPECT_EQ(session.tags.lookup("U"), nullptr);
+}
+
+} // namespace
+
+TEST(LexicalSession, takenScopeSeesEnclosingNamesAndEndsWithItsOwn) {
     LexicalSession session;
-    session.tags.enterPrototype();
-    session.tags.declare("T", TagKind::Struct);
-    session.tags.leavePrototype(true);
-    session.openBrace(BraceFrame::Record);
-    session.endDeclarators();
+    session.names.addTypedef("T", type::signedInteger());
+    session.tags.declare("S", TagKind::Struct);
+    session.enterBlock();
+    EXPECT_NE(session.tags.lookup("S"), nullptr);
+    EXPECT_EQ(session.tags.lookupInCurrentScope("S"), nullptr);
+    declareOneOfEach(session);
+    expectAllInCurrentScope(session);
+    session.takeScope();
+    expectNoneVisible(session);
+    EXPECT_TRUE(session.isTypedef("T"));
+}
+
+TEST(LexicalSession, functionBodyAdoptsTheGivenParameterScope) {
+    LexicalSession session;
+    auto parameters = scopeOfEach(session);
+    expectNoneVisible(session);
+    session.beginFunctionBody(std::move(parameters));
+    session.openBrace(BraceFrame::Block);
+    expectAllInCurrentScope(session);
+    session.closeBrace();
+    expectNoneVisible(session);
+}
+
+TEST(LexicalSession, functionBodyAdoptsItsParameterScopeOnce) {
+    LexicalSession session;
+    session.beginFunctionBody(scopeOfEach(session));
+    session.openBrace(BraceFrame::Block);
     session.closeBrace();
     session.openBrace(BraceFrame::Block);
-    EXPECT_NE(session.tags.lookup("T"), nullptr);
+    expectNoneVisible(session);
 }

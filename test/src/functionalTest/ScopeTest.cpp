@@ -631,4 +631,99 @@ TEST(Compiler, tagNamedInAMemberPrototypeInAStatementHeaderStaysOutOfTheBody) {
     program.runAndExpect("3");
 }
 
+TEST(Compiler, typedefNamedParameterBeforeARecordParameterReachesTheBody) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        typedef int T;
+        int f(int T, struct S { int a; } *s) { T += s->a; return T; }
+        int main(void) { struct { int a; } x = { 2 }; printf("%d", f(1, (void *)&x)); return 0; }
+    )prg"};
+    program.compile();
+    program.runAndExpect("3");
+}
+
+TEST(Compiler, typedefNamedParameterOfANestedPrototypeStaysOutOfTheBody) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        typedef int T;
+        int f(int (*cb)(int T), int y) { T z = y; return z + (cb != 0); }
+        int main(void) { printf("%d", f(0, 5)); return 0; }
+    )prg"};
+    program.compile();
+    program.runAndExpect("5");
+}
+
+TEST(Compiler, typedefNamedParameterOfTheReturnTypesPrototypeStaysOutOfTheBody) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        typedef int T;
+        int (*f(int a))(int (*cb)(int T)) { T x = a; printf("%d", x); return 0; }
+        int main(void) { f(5); return 0; }
+    )prg"};
+    program.compile();
+    program.runAndExpect("5");
+}
+
+TEST(Compiler, enumeratorDeclaredInAPrototypeEndsWithThePrototype) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        void g(enum E { B = 3 } e);
+        int B = 4;
+        void h(enum F { C = 5 } f);
+        typedef long C;
+        int main(void) { C x = B; printf("%d", (int)(sizeof x + x)); return 0; }
+    )prg"};
+    program.compile();
+    program.runAndExpect("12");
+}
+
+TEST(Compiler, enumeratorDeclaredInADefinitionsParametersIsVisibleInItsBody) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        int g(enum E { B = 3 } e) { return B + e; }
+        int main(void) { printf("%d", g(1)); return 0; }
+    )prg"};
+    program.compile();
+    program.runAndExpect("4");
+}
+
+TEST(Compiler, typeofInABodyEvaluatesAnEnumeratorFromTheParameters) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        int g(enum E { B = 3 } e) { char a[B]; __typeof__(a) b; return sizeof b + e; }
+        int main(void) { printf("%d", g(1)); return 0; }
+    )prg"};
+    program.compile();
+    program.runAndExpect("4");
+}
+
+TEST(Compiler, definitionWithoutParametersAdoptsNoEarlierPrototype) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        typedef int T;
+        struct S { int (*fp)(T T); };
+        int f() { T y = 2; return y; }
+        int main(void) { printf("%d", f()); return 0; }
+    )prg"};
+    program.compile();
+    program.runAndExpect("2");
+}
+
+TEST(Compiler, statementExpressionInAParameterListAdoptsNoEarlierPrototype) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        typedef int T;
+        int main(void) {
+            void g(int T);
+            void (*fp)(int a[({ T x = 2; x; })]) = 0;
+            printf("%d", fp == 0);
+            return 0;
+        }
+    )prg"};
+    program.compile();
+    program.runAndExpect("1");
+}
+
+TEST(Compiler, recordMemberInTheReturnTypeLeavesTheDefinitionsParameters) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        typedef int T;
+        int (*f(int a))[sizeof(struct { int (*m)(int T); })] { T x = a; printf("%d", x); return 0; }
+        int main(void) { f(3); return 0; }
+    )prg"};
+    program.compile();
+    program.runAndExpect("3");
+}
+
 } // namespace

@@ -14,24 +14,22 @@ namespace scanner {
 
 class ParseTypeTable {
 public:
+    using Scope = std::unordered_map<int, type::Type>;
+
     explicit ParseTypeTable(NameIntern& intern);
 
     void add(const std::string& name, const type::Type& type);
     std::optional<type::Type> lookup(std::string_view name) const;
     std::optional<int> bindingDepth(std::string_view name) const;
     bool containsInCurrentScope(std::string_view name) const;
-    void addPending(const std::string& name, const type::Type& type);
-    void clearPending();
 
-    void enterScope();
+    void enterScope(Scope scope = {});
     void leaveScope();
+    Scope takeScope();
 
 private:
-    void flushPending();
-
     NameIntern& intern_;
-    std::vector<std::unordered_map<int, type::Type>> scopes_ { {} };
-    std::unordered_map<int, type::Type> pending_;
+    std::vector<Scope> scopes_ { {} };
 };
 
 } // namespace scanner

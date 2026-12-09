@@ -55,14 +55,20 @@ bool EnumConstantRegistry::containsInCurrentScope(std::string_view name) const {
     return scopes_.back().find(id) != scopes_.back().end();
 }
 
-void EnumConstantRegistry::enterScope() {
-    scopes_.push_back({});
+void EnumConstantRegistry::enterScope(Scope scope) {
+    scopes_.push_back(std::move(scope));
 }
 
 void EnumConstantRegistry::leaveScope() {
     if (scopes_.size() > 1) {
         scopes_.pop_back();
     }
+}
+
+EnumConstantRegistry::Scope EnumConstantRegistry::takeScope() {
+    Scope scope = std::move(scopes_.back());
+    leaveScope();
+    return scope;
 }
 
 void EnumConstantRegistry::openBody() {

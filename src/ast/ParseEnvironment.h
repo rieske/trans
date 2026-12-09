@@ -58,7 +58,7 @@ public:
             const DeclarationSpecifiers& specs,
             const std::vector<std::unique_ptr<InitializedDeclarator>>& declarators);
     void tryDefineObject(const DeclarationSpecifiers& specs, Declarator& declarator);
-    void maybeRegisterParameterShadow(const std::string& name);
+    void maybeShadowTypedef(const std::string& name);
 
     bool enumeratorInCurrentScope(const std::string& name) const;
     bool addEnumerator(std::string name);

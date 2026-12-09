@@ -83,7 +83,7 @@ void ParseEnvironment::maybeDefineParameter(const FormalArgument& argument) {
     if (argument.arrayConstraintError()) {
         return;
     }
-    session_.types.addPending(argument.getName(), argument.adjustedType());
+    defineObject(argument.getName(), argument.adjustedType());
 }
 
 std::optional<type::Type> ParseEnvironment::lookupObject(const std::string& name) const {
@@ -167,10 +167,7 @@ void ParseEnvironment::registerInitializedDeclaration(
     }
     session_.transparentUnion.discard();
     for (const auto& declarator : declarators) {
-        const std::string& name = declarator->getName();
-        if (lookupTypedef(name)) {
-            session_.names.addIdentifierShadow(name);
-        }
+        maybeShadowTypedef(declarator->getName());
         tryDefineObject(specs, declarator->getDeclarator());
     }
 }
@@ -257,12 +254,10 @@ ParseEnvironment::ClosedEnum ParseEnvironment::endEnumDefinition(const std::stri
     return closed;
 }
 
-// Token-class hide for a parameter that reuses a typedef spelling. Not an object.
-void ParseEnvironment::maybeRegisterParameterShadow(const std::string& name) {
-    if (name.empty() || !lookupTypedef(name)) {
-        return;
+void ParseEnvironment::maybeShadowTypedef(const std::string& name) {
+    if (session_.isTypedef(name)) {
+        session_.names.addIdentifierShadow(name);
     }
-    session_.names.addPendingParameterShadow(name);
 }
 
 } // namespace ast
