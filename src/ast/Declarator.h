@@ -33,6 +33,7 @@ public:
     bool hasArrayDeclarator() const { return declarator->hasArrayDeclarator(); }
 
     const FunctionDeclarator* innermostFunctionDeclarator() const;
+    FunctionDeclarator* innermostFunctionDeclarator();
     const char* arrayConstraintError(const type::Type& built) const;
 
 private:

@@ -2,10 +2,12 @@
 #define FUNCTIONDECLARATION_H_
 
 #include <memory>
+#include <utility>
 #include <vector>
 
 #include "DirectDeclarator.h"
 #include "FormalArgument.h"
+#include "scanner/PrototypeScope.h"
 
 namespace ast {
 
@@ -33,12 +35,16 @@ public:
     }
     void forEachFormalArgument(const std::function<void(const FormalArgument&)>& fn) const override;
 
+    void keepParameterScope(scanner::PrototypeScope scope) { parameterScope = std::move(scope); }
+    scanner::PrototypeScope takeParameterScope() { return std::exchange(parameterScope, {}); }
+
 private:
     // Nested direct declarator (e.g. Identifier or ParenthesizedDeclarator with pointers).
     // Required so forms like `int (*f)()` type as pointer-to-function rather than bare function.
     std::unique_ptr<DirectDeclarator> nested;
     FormalArguments formalArguments;
     bool variadic { false };
+    scanner::PrototypeScope parameterScope;
 };
 
 } // namespace ast

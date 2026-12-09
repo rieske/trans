@@ -1,5 +1,7 @@
 #include "Declarator.h"
 
+#include <utility>
+
 #include "FormalArgument.h"
 #include "translation_unit/Context.h"
 #include "AbstractSyntaxTreeVisitor.h"
@@ -54,6 +56,10 @@ void Declarator::forEachFormalArgument(const std::function<void(const FormalArgu
 
 const FunctionDeclarator* Declarator::innermostFunctionDeclarator() const {
     return declarator->innermostFunctionDeclarator();
+}
+
+FunctionDeclarator* Declarator::innermostFunctionDeclarator() {
+    return const_cast<FunctionDeclarator*>(std::as_const(*this).innermostFunctionDeclarator());
 }
 
 const char* Declarator::arrayConstraintError(const type::Type& built) const {

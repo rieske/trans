@@ -2,6 +2,7 @@
 
 #include <cstdlib>
 #include <initializer_list>
+#include <iterator>
 #include <random>
 #include <string>
 
@@ -404,8 +405,15 @@ const int watchedCount = sizeof watched / sizeof *watched;
                     "long prototypeScope(void) { ps(" + a + "); return psv; }\n",
             "long ps(enum PSE { PSB = " + a + " } e) { char c[PSB + 1]; __typeof__(c) d; return (long)sizeof d + e; }\n"
                     "long prototypeScope(void) { return ps(" + b + "); }\n",
+            "static long psv;\nlong (*ps(long a))[sizeof(struct { long (*m)(long fe_t); })] { fe_t z = FE1; psv = a + z; return 0; }\n"
+                    "long prototypeScope(void) { ps(" + a + "); return psv; }\n",
+            "long prototypeScope(void) {\n"
+                    "  void psg(long fe_t);\n"
+                    "  long (*fp)(long p[({ fe_t q = FE1; q + " + a + "; })]) = 0;\n"
+                    "  return " + b + " + (fp == 0);\n"
+                    "}\n",
         };
-        return functions[between(0, 5)];
+        return functions[between(0, static_cast<int>(std::size(functions)) - 1)];
     }
 
     std::string scopedStatement() {

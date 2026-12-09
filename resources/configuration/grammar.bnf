@@ -113,7 +113,7 @@
                             | <direct_declarator> '[' <type_qualifier_list> <conditional_exp> ']'
                             | <direct_declarator> <param_open> <param_type_list> ')'
                             | <direct_declarator> '(' <id_list> ')'
-                            | <direct_declarator> <param_open> ')'
+                            | <direct_declarator> '('       ')'
                             ;
 <pointer>                   : '*' <type_qualifier_list>
                             | '*'

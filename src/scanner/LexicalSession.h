@@ -5,8 +5,10 @@
 #include "IdentifierTable.h"
 #include "NameIntern.h"
 #include "ParseTypeTable.h"
+#include "PrototypeScope.h"
 #include "TagTable.h"
 
+#include <optional>
 #include <stack>
 #include <string_view>
 #include <utility>
@@ -82,13 +84,6 @@ enum class BraceFrame { Block, Record, EnumBody, Initializer };
 
 // Not copyable: FA holds a raw pointer to the session.
 struct LexicalSession {
-    struct Prototype {
-        IdentifierTable::Scope names;
-        ParseTypeTable::Scope types;
-        EnumConstantRegistry::Scope enums;
-        TagTable::Scope tags;
-    };
-
     NameIntern intern;
     IdentifierTable names { intern };
     ParseTypeTable types { intern };
@@ -103,11 +98,14 @@ struct LexicalSession {
         return enums.lookup(name, value);
     }
 
-    void enterBlock(Prototype prototype = {}) {
-        names.enterScope(std::move(prototype.names));
-        types.enterScope(std::move(prototype.types));
-        enums.enterScope(std::move(prototype.enums));
-        tags.enterScope(std::move(prototype.tags));
+    void enterBlock(PrototypeScope scope = {}) {
+        names.enterScope(std::move(scope.names));
+        types.enterScope(std::move(scope.types));
+        enums.enterScope(std::move(scope.enums));
+        tags.enterScope(std::move(scope.tags));
+    }
+    PrototypeScope takeScope() {
+        return { names.takeScope(), types.takeScope(), enums.takeScope(), tags.takeScope() };
     }
     void leaveBlock() {
         names.leaveScope();
@@ -123,22 +121,11 @@ struct LexicalSession {
         names.leaveScope();
         types.leaveScope();
     }
-    void enterPrototype() {
-        enterBlock();
-        ++openPrototypes_;
-    }
-    void leavePrototype(bool forBody) {
-        --openPrototypes_;
-        Prototype prototype { names.takeScope(), types.takeScope(), enums.takeScope(), tags.takeScope() };
-        if (forBody && openPrototypes_ == 0) {
-            bodyPrototype_ = std::move(prototype);
-        }
-    }
-    void beginFunctionBody() { functionBodyNext_ = true; }
+    void beginFunctionBody(PrototypeScope parameters) { functionBody_ = std::move(parameters); }
     void openBrace(BraceFrame kind) {
         braces_.push_back(kind);
         if (kind == BraceFrame::Block) {
-            enterBlock(std::exchange(functionBodyNext_, false) ? std::exchange(bodyPrototype_, {}) : Prototype {});
+            enterBlock(std::exchange(functionBody_, std::nullopt).value_or(PrototypeScope {}));
         } else if (kind == BraceFrame::Record) {
             enterRecord();
         } else if (kind == BraceFrame::EnumBody) {
@@ -177,9 +164,7 @@ struct LexicalSession {
 private:
     std::vector<BraceFrame> braces_;
     bool initializerBraceNext_ { false };
-    Prototype bodyPrototype_;
-    int openPrototypes_ { 0 };
-    bool functionBodyNext_ { false };
+    std::optional<PrototypeScope> functionBody_;
 };
 
 } // namespace scanner

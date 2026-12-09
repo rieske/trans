@@ -394,10 +394,9 @@ TEST(TokenStream, commaRestartsTypePositionForTypedefName) {
 TEST(TokenStream, functionBodyBraceAdoptsTheParameterShadow) {
     scanner::LexicalSession session;
     session.names.addTypedef("T", type::signedInteger());
-    session.enterPrototype();
+    session.enterBlock();
     session.names.addIdentifierShadow("T");
-    session.leavePrototype(true);
-    session.beginFunctionBody();
+    session.beginFunctionBody(session.takeScope());
     std::vector<scanner::Token> tokens {
         {"{", "{", {"f", 1}},
         {"typedef_name", "T", {"f", 1}},

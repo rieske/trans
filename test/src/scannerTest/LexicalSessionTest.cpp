@@ -506,11 +506,11 @@ void declareOneOfEach(LexicalSession& session) {
     session.tags.declare("U", TagKind::Struct);
 }
 
-void keepAPrototypeOfEach(LexicalSession& session) {
+PrototypeScope scopeOfEach(LexicalSession& session) {
     session.names.addTypedef("T", type::signedInteger());
-    session.enterPrototype();
+    session.enterBlock();
     declareOneOfEach(session);
-    session.leavePrototype(true);
+    return session.takeScope();
 }
 
 void expectAllInCurrentScope(LexicalSession& session) {
@@ -529,61 +529,36 @@ void expectNoneVisible(LexicalSession& session) {
 
 } // namespace
 
-TEST(LexicalSession, prototypeSeesEnclosingNamesAndEndsWithItsOwn) {
+TEST(LexicalSession, takenScopeSeesEnclosingNamesAndEndsWithItsOwn) {
     LexicalSession session;
     session.names.addTypedef("T", type::signedInteger());
     session.tags.declare("S", TagKind::Struct);
-    session.enterPrototype();
+    session.enterBlock();
     EXPECT_NE(session.tags.lookup("S"), nullptr);
     EXPECT_EQ(session.tags.lookupInCurrentScope("S"), nullptr);
     declareOneOfEach(session);
     expectAllInCurrentScope(session);
-    session.leavePrototype(false);
+    session.takeScope();
     expectNoneVisible(session);
     EXPECT_TRUE(session.isTypedef("T"));
 }
 
-TEST(LexicalSession, functionBodyAdoptsItsDeclaratorsPrototype) {
+TEST(LexicalSession, functionBodyAdoptsTheGivenParameterScope) {
     LexicalSession session;
-    keepAPrototypeOfEach(session);
+    auto parameters = scopeOfEach(session);
     expectNoneVisible(session);
-    session.beginFunctionBody();
+    session.beginFunctionBody(std::move(parameters));
     session.openBrace(BraceFrame::Block);
     expectAllInCurrentScope(session);
     session.closeBrace();
     expectNoneVisible(session);
 }
 
-TEST(LexicalSession, blockWithoutAFunctionHeadAdoptsNoPrototype) {
+TEST(LexicalSession, functionBodyAdoptsItsParameterScopeOnce) {
     LexicalSession session;
-    keepAPrototypeOfEach(session);
-    session.openBrace(BraceFrame::Block);
-    expectNoneVisible(session);
-}
-
-TEST(LexicalSession, functionBodyAdoptsAPrototypeOnce) {
-    LexicalSession session;
-    keepAPrototypeOfEach(session);
-    session.beginFunctionBody();
+    session.beginFunctionBody(scopeOfEach(session));
     session.openBrace(BraceFrame::Block);
     session.closeBrace();
-    session.beginFunctionBody();
     session.openBrace(BraceFrame::Block);
     expectNoneVisible(session);
-}
-
-TEST(LexicalSession, nestedPrototypeIsNotKeptForTheBody) {
-    LexicalSession session;
-    session.enterPrototype();
-    session.tags.declare("U", TagKind::Struct);
-    session.leavePrototype(true);
-    session.enterPrototype();
-    session.enterPrototype();
-    session.tags.declare("T", TagKind::Struct);
-    session.leavePrototype(true);
-    session.leavePrototype(false);
-    session.beginFunctionBody();
-    session.openBrace(BraceFrame::Block);
-    EXPECT_EQ(session.tags.lookup("T"), nullptr);
-    EXPECT_NE(session.tags.lookupInCurrentScope("U"), nullptr);
 }

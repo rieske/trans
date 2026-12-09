@@ -702,4 +702,28 @@ TEST(Compiler, definitionWithoutParametersAdoptsNoEarlierPrototype) {
     program.runAndExpect("2");
 }
 
+TEST(Compiler, statementExpressionInAParameterListAdoptsNoEarlierPrototype) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        typedef int T;
+        int main(void) {
+            void g(int T);
+            void (*fp)(int a[({ T x = 2; x; })]) = 0;
+            printf("%d", fp == 0);
+            return 0;
+        }
+    )prg"};
+    program.compile();
+    program.runAndExpect("1");
+}
+
+TEST(Compiler, recordMemberInTheReturnTypeLeavesTheDefinitionsParameters) {
+    SourceProgram program{R"prg(int printf(const char *, ...);
+        typedef int T;
+        int (*f(int a))[sizeof(struct { int (*m)(int T); })] { T x = a; printf("%d", x); return 0; }
+        int main(void) { f(3); return 0; }
+    )prg"};
+    program.compile();
+    program.runAndExpect("3");
+}
+
 } // namespace
